@@ -12,7 +12,7 @@ Goal: pick up exactly where the last session stopped, spending as few tokens as 
 
 ## Find the note
 
-`<main-checkout>/{{paths.notes}}/<id>.md` (main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`). Some notes carry a suffix (`<id>-<slug>.md`); ignore `*.review*.md`, `*.brief.md`, `*.check.md`, `*.story.md`. Several matches → ask which. None → tell me and suggest `/task <id>`.
+`<main-checkout>/{{paths.notes}}/<id>.md` (main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`). Some notes carry a suffix (`<id>-<slug>.md`); ignore `*.review*.md`, `*.brief.md`, `*.check.md`, `*.questions.md`, `*.story.md`. Several matches → ask which. None → tell me and suggest `/task <id>`.
 
 ## Resume
 
