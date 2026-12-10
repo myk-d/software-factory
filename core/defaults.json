@@ -24,7 +24,7 @@
 	"leftovers": ["console.log / print debugging", "debugger statements", "commented-out code", "our TODOs", "secrets", "local agent files (CLAUDE.local.md, .claude/settings.local.json, .swf/)"],
 	"pr": { "title": "{id}: {Short description}", "defaultTarget": "main", "template": "", "noAiMention": false },
 	"announce": { "enabled": false, "header": "New PR", "rules": [] },
-	"review": { "default": ["code"] },
+	"review": { "default": ["code"], "requirements": true },
 	"visual": { "url": "", "viewports": ["1440x900", "1024x768", "390x844"] },
 	"dashboard": { "autoOpen": true, "port": 4327 },
 	"multi": { "maxParallel": 1 },

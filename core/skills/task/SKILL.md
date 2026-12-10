@@ -50,7 +50,8 @@ Work only inside the item's worktree: absolute paths for every file op, `git -C 
 ### 1. Context (before touching anything)
 
 - `git fetch {{git.remote}}`. `git worktree list` and `git branch -a --list "*<id>*"` — existing worktree/branch → plan to reuse it and tell me.
-- Read the item as in [tracker.md](tracker.md): fields, comments, relations, attachments, design links.
+{{#review.requirements}}- **Requirements review, in parallel — first thing:** {{#subagents}}launch one `swf-requirements-reviewer` agent in the **background** (prompt — identifiers only: `Items: <id>`, `Repo path: <main checkout>`, `Base ref: {{git.remote}}/{{git.base}}`, `Report file: <notes>/<id>.questions.md`). It reads the item, its parent story, the spec documents and today's code on its own, so carry on with the steps below meanwhile. `<id>.questions.md` already exists from today and the item hasn't changed since → reuse it instead.{{/subagents}}{{^subagents}}while you read the item and the code below, collect the questions for business analysts as the `task-questions` skill describes (gaps, contradictions, conflicts with today's behavior, untestable AC) and write `<notes>/<id>.questions.md` in its format.{{/subagents}}
+{{/review.requirements}}- Read the item as in [tracker.md](tracker.md): fields, comments, relations, attachments, design links.
 - **Project map first:** `node {{swfBin}} map status`. `fresh` / `stale` → read `<main-checkout>/.swf/map/overview.md` and only the module cards for this item's area (cards of stale modules may be out of date — trust the code there); then open just the files they point to. `missing` → say once that `/swf-map` would make every item cheaper; don't build it here.
 - Explore the relevant code in the main checkout (read-only), starting from the map: files likely touched; what the item **creates** and what it **consumes** that doesn't exist on the base yet; out-of-scope dependencies (do they exist on base? is the contract defined?).
 - Out-of-scope work needed and its contract undefined → stop and tell me exactly what must be provided.
@@ -60,7 +61,7 @@ Work only inside the item's worktree: absolute paths for every file op, `git -C 
 
 {{#subagents}}**Usage:** if this session runs on plain Opus, suggest once, in one line, `/model opusplan` (Opus plans, Sonnet implements). Don't repeat it.
 
-{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. AC vague, contradictory or in conflict with today's behavior → suggest `/task-questions <id>` (questions for the business analysts) before going on. If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
+{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. {{#review.requirements}}**Questions for BA** (from `<id>.questions.md`{{#subagents}} — wait for the reviewer agent if it's still running{{/subagents}}): every blocking one in full, then the count of the others with a one-line gist. Blocking ones exist → I decide: wait for the analysts (note `blocked`, `- <question> — waiting on BA` under Open questions) or go with the defaults the file lists (record them under Decisions & assumptions). Offer the paste-ready block of questions.{{/review.requirements}}{{^review.requirements}}AC vague, contradictory or in conflict with today's behavior → suggest `/task-questions <id>` (questions for the business analysts) before going on.{{/review.requirements}} If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
 
 ### 3. Worktree
 
@@ -107,14 +108,15 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
 ### M1. Analysis — before any worktree
 
 1. `git fetch {{git.remote}}`; check worktrees and branches for these IDs.
-2. Launch **one** `swf-analyst` with: the IDs, base, design links and notes from `$ARGUMENTS`, brief path `<notes>/<id>.brief.md`. It writes one brief per item and returns ≤ 60 lines: per item one line (ID, type, title, UI y/n, design y/n, size S/M/L), dependencies with reasons, soft overlaps with shared files, blockers and questions.
+2. Launch **one** `swf-analyst`{{#review.requirements}} and, in the same message, one `swf-requirements-reviewer` per item (background, report `<notes>/<id>.questions.md`, identifiers only){{/review.requirements}}. The analyst gets: the IDs, base, design links and notes from `$ARGUMENTS`, brief path `<notes>/<id>.brief.md`. It writes one brief per item and returns ≤ 60 lines: per item one line (ID, type, title, UI y/n, design y/n, size S/M/L), dependencies with reasons, soft overlaps with shared files, blockers and questions.
 3. Items entirely outside the editable scope → exclude them and tell me.
 4. Present the plan and **wait for confirmation**:
    - table: ID / title / type / branch / base / wave / depends on / overlaps with;
    - waves: wave 1 = no hard predecessors; at most `--max-parallel` agents at once, the rest queue;
    - base: independent → `{{git.remote}}/{{git.base}}`; hard-dependent → predecessor's branch (several → base on one, merge the others);
    - soft overlaps: per pair, parallel with coordination or serialize;
-   - ask: **may agents make local commits in their branches?** (never push). Without it, dependents get the predecessor's diff as a patch.
+{{#review.requirements}}   - per item: blocking questions for BA in full (others as a count) — propose holding items with blocking questions out of the first wave;
+{{/review.requirements}}   - ask: **may agents make local commits in their branches?** (never push). Without it, dependents get the predecessor's diff as a patch.
 
 ### M2. Setup (current wave only)
 

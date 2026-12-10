@@ -70,6 +70,7 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 | `pr.title` / `.defaultTarget` / `.template` / `.noAiMention` | PR title pattern, default target, template path, and whether PR text must not mention AI |
 | `announce.enabled` / `.header` / `.rules[]` | a ready-to-paste team announcement after each PR |
 | `review.default[]` | reviewers for `/task --review` and `/task-review` (`code`; `security`, `ui`, `design` on request) |
+| `review.requirements` | `true` (default): `/task` and `/swf-run` review the requirements at the analysis step and bring questions for business analysts to the plan; `false`: only on `/task-questions` |
 | `visual.url` / `.viewports[]` | app URL for the browser check (empty → the agent asks once) |
 | `models.*` | Claude Code subagent models: `analyst`, `implementer`, `visual`, `reviewer`, `security` |
 | `multi.maxParallel` | parallel implementer agents in multi mode (1) |

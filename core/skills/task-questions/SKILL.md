@@ -6,6 +6,8 @@ argument-hint: <id> [<id> ...] [focus]
 
 Requirements review for: **$ARGUMENTS**
 
+{{#review.requirements}}`/task` and the autonomous run already do this at their analysis step; use this skill on its own for stories or epics before anyone takes them, or to refresh the questions after the requirements changed.
+{{/review.requirements}}
 **Language:** replies in {{language.replies}}; the questions themselves in {{language.announce}} (they go to business analysts).
 
 Report file per item: `<main-checkout>/{{paths.notes}}/<id>.questions.md` (main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`). Base: `{{git.remote}}/{{git.base}}` after `git fetch {{git.remote}}`.

@@ -25,7 +25,7 @@ First run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.por
 
 Note header: `Run: auto`. Lock as usual; `Agent: <tool> (auto)`.
 
-### 1. Context — as `/task` step 1
+### 1. Context — as `/task` step 1 (requirements review included)
 
 ### 2. Gate instead of waiting for my plan confirmation
 
@@ -37,7 +37,9 @@ Write the plan into the note (same content as `/task` step 2), then decide **go*
 {{#each auto.risky}}  - {{.}}
 {{/each}}- it's big: more than ~{{auto.maxFiles}} files or one item really holding several features;
 {{#each auto.parkAlso}}- {{.}};
-{{/each}}- you aren't confident you can verify it with build + tests alone.
+{{/each}}- you aren't confident you can verify it with build + tests alone;
+{{#review.requirements}}- `<id>.questions.md` has **blocking** questions (park with them; the non-blocking ones → go with the file's defaults, recorded under Decisions & assumptions).
+{{/review.requirements}}
 
 **Park** = for unclear requirements first write `<notes>/<id>.questions.md` as the `task-questions` skill describes (Claude Code: the `swf-requirements-reviewer` agent); then note `Status: waiting`, `Next: WAITING: <the exact question or reason>`, `Lock: free`{{#tracker.sync}}, tracker sync for `WAITING:` (the question as a comment){{/tracker.sync}}. Nothing is created. Next item.
 **Go** = log `auto: plan accepted (gate passed)`{{#tracker.sync}}, tracker sync for a confirmed plan (status, assignee, branch){{/tracker.sync}}, continue.
