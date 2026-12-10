@@ -69,6 +69,10 @@ Full config reference: [docs/config.md](docs/config.md). Examples: [examples/](e
 One markdown file: `adapters/tracker/<name>.md` (how to read an item, its parent and siblings, status sync, filing items) or `adapters/vcs/<name>.md`
 (list / create PRs, review threads, replies). Look at the existing ones; `{{…}}` placeholders come from the config.
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). software-factory runs locally under your control — read [SECURITY.md](SECURITY.md) for what it does and doesn't do, and how to report a vulnerability.
+
 ## License
 
 [MIT](LICENSE)

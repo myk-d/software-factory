@@ -1,5 +1,5 @@
 // swf dashboard — a local board of software-factory task notes across projects, plus Claude Code token usage.
-// No dependencies. Binds to 127.0.0.1 only; reads local files, never writes to projects.
+// No dependencies. Binds to 127.0.0.1 only; reads local files; writes only to progress notes.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
