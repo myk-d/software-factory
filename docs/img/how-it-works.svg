@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<style>
+.bg{fill:#ffffff}.panel{fill:#f6f8fa;stroke:#d0d7de}.card{fill:#ffffff;stroke:#d0d7de}
+.t{fill:#1f2328;font-size:14px;font-weight:600}.s{fill:#59636e;font-size:11.5px}.h{fill:#1f2328;font-size:16px;font-weight:700}.hs{fill:#59636e;font-size:12px}
+.gate{fill:#fff8c5;stroke:#d4a72c}.gt{fill:#7d4e00;font-size:13.5px;font-weight:700}
+.agent{fill:#fbefff;stroke:#c297ff}.note{fill:#dafbe1;stroke:#4ac26b}.nt{fill:#116329;font-size:14px;font-weight:700}.ns{fill:#1a7f37;font-size:12px}
+.in{fill:#ddf4ff;stroke:#54aeff}.it{fill:#0550ae;font-size:13.5px;font-weight:700}.is{fill:#0969da;font-size:11.5px}
+.ar{stroke:#8c959f;stroke-width:1.6;fill:none}.ad{stroke:#8c959f;stroke-width:1.4;fill:none;stroke-dasharray:4 4}.red{stroke:#cf222e;stroke-width:1.6;fill:none}.rt{fill:#cf222e;font-size:11px;font-weight:600}
+.hd{fill:#8c959f}.chip{fill:#ffffff;stroke:#d0d7de}.ct{fill:#1f2328;font-size:12.5px;font-weight:600}.lg{fill:#59636e;font-size:11.5px}
+@media (prefers-color-scheme: dark){
+.bg{fill:#0d1117}.panel{fill:#151b23;stroke:#30363d}.card{fill:#0d1117;stroke:#3d444d}
+.t,.h{fill:#e6edf3}.s,.hs,.lg{fill:#9198a1}
+.gate{fill:#2e2400;stroke:#bb8009}.gt{fill:#f2cc60}
+.agent{fill:#231a33;stroke:#8957e5}.note{fill:#0d2818;stroke:#2ea043}.nt{fill:#56d364}.ns{fill:#7ee787}
+.in{fill:#0c2d6b;stroke:#1f6feb}.it{fill:#79c0ff}.is{fill:#a5d6ff}
+.ar,.ad{stroke:#6e7681}.hd{fill:#6e7681}.red{stroke:#f85149}.rt{fill:#f85149}.chip{fill:#0d1117;stroke:#3d444d}.ct{fill:#e6edf3}}
+</style>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hd" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#cf222e" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="bg" width="1000" height="640" rx="12"/>
+<rect class="in" x="20" y="18" width="300" height="50" rx="10"/>
+<text class="it" x="170.0" y="40" text-anchor="middle">Tracker item</text>
+<text class="is" x="170.0" y="58" text-anchor="middle">GitHub · Jira · Azure DevOps · GitLab · markdown</text>
+<rect class="gate" x="600" y="36" width="16" height="14" rx="4"/><text class="lg" x="622" y="47">you decide</text>
+<rect class="agent" x="730" y="36" width="16" height="14" rx="4"/><text class="lg" x="752" y="47">separate agent</text>
+<rect class="card" x="860" y="36" width="16" height="14" rx="4"/><text class="lg" x="882" y="47">agent step</text>
+<rect class="panel" x="20" y="92" width="300" height="392" rx="14"/>
+<text class="h" x="40" y="120">1 · Understand</text><text class="hs" x="40" y="138">/task ID — read-only until you agree</text>
+<rect class="panel" x="350" y="92" width="300" height="392" rx="14"/>
+<text class="h" x="370" y="120">2 · Build</text><text class="hs" x="370" y="138">in the item's own git worktree</text>
+<rect class="panel" x="680" y="92" width="300" height="392" rx="14"/>
+<text class="h" x="700" y="120">3 · Ship</text><text class="hs" x="700" y="138">a person always merges</text>
+<path class="ar" marker-end="url(#m)" d="M170,68 L170,92"/>
+<rect class="card" x="50" y="154" width="240" height="54" rx="10"/>
+<text class="t" x="170.0" y="176" text-anchor="middle">Context</text>
+<text class="s" x="170.0" y="194" text-anchor="middle">item · parent · spec docs · project map</text>
+<rect class="agent" x="50" y="236" width="240" height="54" rx="10"/>
+<text class="t" x="170.0" y="258" text-anchor="middle">Requirements review</text>
+<text class="s" x="170.0" y="276" text-anchor="middle">gaps, contradictions → questions for BA</text>
+<rect class="card" x="50" y="318" width="240" height="54" rx="10"/>
+<text class="t" x="170.0" y="340" text-anchor="middle">Plan</text>
+<text class="s" x="170.0" y="358" text-anchor="middle">approach · risks · blocking BA questions</text>
+<rect class="gate" x="50" y="404" width="240" height="54" rx="27.0"/>
+<circle cx="74" cy="425.0" r="4.5" fill="none" stroke="#d4a72c" stroke-width="1.8"/><path d="M66,440.0 q8,-12 16,0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
+<text class="gt" x="180.0" y="424" text-anchor="middle">You approve the plan</text>
+<text class="s" x="180.0" y="442" text-anchor="middle">or wait for the analysts</text>
+<path class="ar" marker-end="url(#m)" d="M170,208 L170,236"/>
+<path class="ar" marker-end="url(#m)" d="M170,290 L170,318"/>
+<path class="ar" marker-end="url(#m)" d="M170,372 L170,404"/>
+<rect class="card" x="380" y="154" width="240" height="54" rx="10"/>
+<text class="t" x="500.0" y="176" text-anchor="middle">Worktree</text>
+<text class="s" x="500.0" y="194" text-anchor="middle">own branch per item</text>
+<rect class="card" x="380" y="236" width="240" height="54" rx="10"/>
+<text class="t" x="500.0" y="258" text-anchor="middle">Code</text>
+<text class="s" x="500.0" y="276" text-anchor="middle">project skills loaded by area</text>
+<rect class="card" x="380" y="318" width="240" height="54" rx="10"/>
+<text class="t" x="500.0" y="340" text-anchor="middle">Tests</text>
+<text class="s" x="500.0" y="358" text-anchor="middle">mandatory for the item's scope</text>
+<rect class="card" x="380" y="400" width="240" height="66" rx="10"/>
+<text class="t" x="500.0" y="422" text-anchor="middle">Checks</text>
+<text class="s" x="500.0" y="440" text-anchor="middle">swf check → PASS or failing lines</text>
+<text class="s" x="500" y="456" text-anchor="middle">+ visual check in the browser for UI</text>
+<path class="ar" marker-end="url(#m)" d="M500,208 L500,236"/>
+<path class="ar" marker-end="url(#m)" d="M500,290 L500,318"/>
+<path class="ar" marker-end="url(#m)" d="M500,372 L500,400"/>
+<path class="red" marker-end="url(#mr)" d="M620,422 C640,422 640,263 622,263"/><text class="rt" x="636" y="345" text-anchor="middle" transform="rotate(90 636 345)" dy="-6">red → fix</text>
+<rect class="gate" x="710" y="154" width="240" height="46" rx="23.0"/>
+<circle cx="734" cy="171.0" r="4.5" fill="none" stroke="#d4a72c" stroke-width="1.8"/><path d="M726,186.0 q8,-12 16,0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
+<text class="gt" x="840.0" y="182" text-anchor="middle">You approve the commits</text>
+<rect class="card" x="710" y="236" width="240" height="54" rx="10"/>
+<text class="t" x="830.0" y="258" text-anchor="middle">/pr</text>
+<text class="s" x="830.0" y="276" text-anchor="middle">checks · push · PR · item linked</text>
+<rect class="card" x="710" y="318" width="240" height="54" rx="10"/>
+<text class="t" x="830.0" y="340" text-anchor="middle">/pr-comments</text>
+<text class="s" x="830.0" y="358" text-anchor="middle">triage · fixes with tests · replies</text>
+<rect class="gate" x="710" y="404" width="240" height="54" rx="27.0"/>
+<circle cx="734" cy="425.0" r="4.5" fill="none" stroke="#d4a72c" stroke-width="1.8"/><path d="M726,440.0 q8,-12 16,0" fill="none" stroke="#d4a72c" stroke-width="1.8"/>
+<text class="gt" x="840.0" y="424" text-anchor="middle">You review and merge</text>
+<text class="s" x="840.0" y="442" text-anchor="middle">never automatic</text>
+<path class="ar" marker-end="url(#m)" d="M830,200 L830,236"/>
+<path class="ar" marker-end="url(#m)" d="M830,290 L830,318"/>
+<path class="ar" marker-end="url(#m)" d="M830,372 L830,404"/>
+<path class="ar" marker-end="url(#m)" d="M290,429 L335,429 L335,181 L378,181"/>
+<path class="ar" marker-end="url(#m)" d="M620,448 L665,448 L665,177 L708,177"/>
+<path class="ad" d="M170,484 L170,512"/>
+<path class="ad" d="M500,484 L500,512"/>
+<path class="ad" d="M830,484 L830,512"/>
+<rect class="note" x="20" y="512" width="960" height="56" rx="12"/>
+<text class="nt" x="500" y="536" text-anchor="middle">Progress note — every step checkpoints here</text>
+<text class="ns" x="500" y="555" text-anchor="middle">Status · Step · Branch · PR · Plan · Decisions · Tests · Next — survives usage limits, crashes and switching agents</text>
+<path class="ad" d="M126.0,568 L126.0,590"/>
+<rect class="chip" x="66.0" y="590" width="120" height="32" rx="16"/><text class="ct" x="126.0" y="611" text-anchor="middle">Dashboard</text>
+<path class="ad" d="M307.0,568 L307.0,590"/>
+<rect class="chip" x="202.0" y="590" width="210" height="32" rx="16"/><text class="ct" x="307.0" y="611" text-anchor="middle">swf today — standup summary</text>
+<path class="ad" d="M528.0,568 L528.0,590"/>
+<rect class="chip" x="428.0" y="590" width="200" height="32" rx="16"/><text class="ct" x="528.0" y="611" text-anchor="middle">/task-continue in any agent</text>
+<path class="ad" d="M789.0,568 L789.0,590"/>
+<rect class="chip" x="644.0" y="590" width="290" height="32" rx="16"/><text class="ct" x="789.0" y="611" text-anchor="middle">/swf-run — unattended, ends in draft PRs</text>
+</svg>
