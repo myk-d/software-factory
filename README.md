@@ -56,6 +56,46 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 
 ## How it works
 
+```mermaid
+flowchart TD
+    T[("Tracker item<br/>GitHub · Jira · Azure DevOps<br/>GitLab · markdown")] --> C
+
+    subgraph task["/task ID"]
+        direction TB
+        C["1 · Context<br/>item, parent, spec docs,<br/>project map, code"] --> P["2 · Plan<br/>+ questions for BA"]
+        R["Requirements review<br/>(parallel agent)"] -.-> P
+        P --> Y1{"Your OK?"}
+        Y1 -- yes --> W["3 · Worktree<br/>own branch per item"]
+        W --> I["4 · Code"] --> TS["5 · Tests"] --> V["6 · Checks<br/>swf check: PASS / failing lines<br/>+ visual check for UI"]
+        V -- red --> I
+        V --> Y2{"Commit?"}
+    end
+    C -.-> R
+    Y1 -- "wait for BA" --> N
+    Y2 -- yes --> PR["/pr<br/>checks · push · pull request"]
+    PR --> H(["You review and merge"])
+    H --> D["Note → done"]
+
+    N[("Progress note<br/>Status · Step · Branch · PR")]
+    task -. checkpoint .-> N
+    N -.-> K["Dashboard · swf today<br/>/task-continue in any agent"]
+```
+
+Every step writes to the item's progress note, so the work survives a usage limit, a crash or a switch to another agent.
+`/swf-run` follows the same path unattended: items with unclear requirements or risky changes are parked with a question for you, the rest end in **draft** pull requests.
+
+### Under the hood
+
+```mermaid
+flowchart LR
+    CFG[".swf/config.json<br/>+ core/defaults.json"] --> U(["swf update"])
+    SK["core/skills · core/agents"] --> U
+    AD["adapters/tracker/*.md<br/>adapters/vcs/*.md"] --> U
+    U --> CL[".claude/skills + .claude/agents<br/>Claude Code"]
+    U --> AG[".agents/skills<br/>Codex · Gemini · Cursor · Copilot"]
+    U --> EX[".git/info/exclude<br/>nothing generated is committed"]
+```
+
 - `.swf/config.json` + [`core/defaults.json`](core/defaults.json) → `swf update` renders [`core/skills`](core/skills), [`core/agents`](core/agents) and the
   [tracker](adapters/tracker) and [code host](adapters/vcs) adapters into `.claude/` and `.agents/`, and lists them in `.git/info/exclude`.
 - Each item gets a worktree (`../<repo>-worktrees/<id>`) and a progress note (`../<repo>-worktrees/_swf/<id>.md`) with a fixed header
