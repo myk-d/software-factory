@@ -1,0 +1,76 @@
+# `.swf/config.json` reference
+
+Only write what differs from [`core/defaults.json`](../core/defaults.json): a copied default freezes it against later updates.
+After any change run `swf update` (or ask the agent: `/swf-setup`).
+
+## Project and agents
+
+| Field | Meaning |
+|---|---|
+| `name` | shown on the dashboard and used for the saved browser sign-in file. Default: the folder name |
+| `agents[]` | coding agents to generate for: `claude` (skills in `.claude/skills` + subagents in `.claude/agents`), `codex`, `gemini`, `antigravity`, `cursor`, `copilot` (all of these read `.agents/skills`; no subagents, so multi-item work runs one item after another) |
+| `language.replies` / `.content` / `.announce` | language of replies to you / of notes, commits and PR text / of the team announcement |
+
+## Tracker
+
+| Field | Meaning |
+|---|---|
+| `tracker.type` | `github`, `jira`, `azure`, `gitlab` or `markdown` (tasks as files in the repo) |
+| `tracker.label` | name used in skill descriptions (default per type) |
+| `tracker.sync` | `true` → the agent updates item status at fixed moments (plan confirmed, waiting, PR created). Default `false`: many teams move items themselves |
+| GitHub / GitLab: `tracker.repo` | `owner/name` of the issues' repository |
+| Jira: `tracker.site`, `.project`, `.acField`, `.states`, `.tokenFile` | site URL, project key, the acceptance-criteria field if it's a separate field, status names if they differ from In Progress / In Review / Done, REST token file (only when neither the Atlassian MCP nor `acli` is available) |
+| Azure: `tracker.org`, `.project`, `.fields`, `.fieldNotes`, `.states.active` / `.done` | organization, project, fields worth reading, notes on how the team uses them, state names for `sync` |
+| markdown: `tracker.dir`, `.prefix` | folder of task files (`tasks`) and ID prefix (`T` → `T-12`) |
+| `knowledge.docs[]` | folders with spec documents (PRD, architecture, epics, story files) — read-only context, the tracker wins on conflicts |
+| `knowledge.wiki` | Azure DevOps: read linked wiki pages |
+
+## Code host
+
+| Field | Meaning |
+|---|---|
+| `vcs.type` | `github` (`gh`), `azure` (Azure Repos via the ADO MCP or `az`), `gitlab` (`glab`), `local` (no pull requests, no worktrees: commits on the base after your OK) |
+| `vcs.repo` / `.org` / `.project` | repository identifiers |
+| `vcs.itemLink` | how the PR description links the item, e.g. `Jira: <ref>` |
+
+## Git and workspace
+
+| Field | Meaning |
+|---|---|
+| `git.remote` / `.base` | remote and base branch |
+| `git.branch` | branch pattern; `{initials}` = lowercased `git config user.name`, `{id}`, `{short-kebab-description}` |
+| `git.integrate` | `merge` or `rebase` when the branch is behind its target |
+| `git.commit` | commit message convention, in words |
+| `git.worktrees` | `true`: one git worktree per item (default); `false`: work in the main checkout |
+| `git.excludeFiles` | generated files go to `.git/info/exclude` (default `true`) — nothing generated is committed |
+| `paths.worktrees` / `.notes` | where worktrees and progress notes live (`{repo}` = repository folder name). Notes outside the repo survive branch switches |
+| `copyIgnored[]` | globs of git-ignored local files copied into each worktree (`.env`, `appsettings.Development.json` …). Their contents are never printed |
+| `worktreeSetup[]` | steps after creating a worktree, in words or commands (`npm ci`) |
+| `scope.editable[]` / `.rules[]` | what agents may edit, and project rules repeated in every skill |
+
+## Checks
+
+| Field | Meaning |
+|---|---|
+| `checks.build` / `.test` / `.format` | commands run by `swf check` (step 6 of `/task`, `/pr`, `/pr-comments`, `/swf-run`). The agent sees only `PASS` or the failing lines; a second run with no code change answers from cache. No `\| tail` needed (it's stripped). A value with `<placeholders>` or a trailing `(prose)` is a description: the script skips it and the agent runs it by hand |
+| `checks.commands.{build,test,format}` | real commands for `swf check` when the fields above are descriptions |
+| `checks.extra[]` | other rules for step 6, in words |
+| `checks.timeoutMinutes` | per command (20) |
+
+## Skills, docs and PRs
+
+| Field | Meaning |
+|---|---|
+| `skills.map[]` | `{ "when": "<files/area>", "use": "<project skill>" }` — loaded only when matching files are touched |
+| `skills.notes[]` | other conventions, one line each |
+| `docs.tests` / `.visualCheck` / `.reviewChecklist` / `.prRules` | project files (e.g. `.swf/local/tests.md`) that replace the generic ones |
+| `docs.prChecklist` / `.naming` | project docs referenced by path |
+| `leftovers[]` | what `/pr` scans the diff for |
+| `pr.title` / `.defaultTarget` / `.template` / `.noAiMention` | PR title pattern, default target, template path, and whether PR text must not mention AI |
+| `announce.enabled` / `.header` / `.rules[]` | a ready-to-paste team announcement after each PR |
+| `review.default[]` | reviewers for `/task --review` and `/task-review` (`code`; `security`, `ui`, `design` on request) |
+| `visual.url` / `.viewports[]` | app URL for the browser check (empty → the agent asks once) |
+| `models.*` | Claude Code subagent models: `analyst`, `implementer`, `visual`, `reviewer`, `security` |
+| `multi.maxParallel` | parallel implementer agents in multi mode (1) |
+| `dashboard.autoOpen` / `.port` | start the local board in the background when a task starts (`true`, 4327) |
+| `auto.maxItems` / `.fixAttempts` / `.maxFiles` / `.risky[]` / `.parkAlso[]` | `/swf-run` limits and what makes it park an item for you |

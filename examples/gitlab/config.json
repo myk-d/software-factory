@@ -1,0 +1,7 @@
+{
+	"name": "data-service",
+	"agents": ["codex", "copilot"],
+	"tracker": { "type": "gitlab", "repo": "acme/data-service" },
+	"vcs": { "type": "gitlab", "repo": "acme/data-service" },
+	"checks": { "build": "ruff check . && mypy src", "test": "pytest -q", "format": "ruff format --check ." }
+}

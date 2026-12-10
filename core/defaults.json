@@ -1,0 +1,45 @@
+{
+	"name": "",
+	"agents": ["claude"],
+	"language": { "replies": "English", "content": "English", "announce": "English" },
+	"tracker": { "type": "markdown", "label": "", "sync": false },
+	"vcs": { "type": "github", "label": "" },
+	"git": {
+		"remote": "origin",
+		"base": "main",
+		"branch": "{initials}/{id}-{short-kebab-description}",
+		"integrate": "merge",
+		"commit": "`type: summary` (feat, fix, refactor, docs, test, chore), single line",
+		"excludeFiles": true,
+		"worktrees": true
+	},
+	"paths": { "worktrees": "../{repo}-worktrees", "notes": "../{repo}-worktrees/_swf" },
+	"scope": { "editable": [], "rules": [] },
+	"copyIgnored": [".env", ".env.local", ".env.*.local"],
+	"worktreeSetup": [],
+	"checks": { "build": "", "test": "", "format": "", "extra": [], "commands": {}, "timeoutMinutes": 20 },
+	"skills": { "map": [], "notes": [] },
+	"docs": {},
+	"knowledge": { "docs": [], "wiki": false },
+	"leftovers": ["console.log / print debugging", "debugger statements", "commented-out code", "our TODOs", "secrets", "local agent files (CLAUDE.local.md, .claude/settings.local.json, .swf/)"],
+	"pr": { "title": "{id}: {Short description}", "defaultTarget": "main", "template": "", "noAiMention": false },
+	"announce": { "enabled": false, "header": "New PR", "rules": [] },
+	"review": { "default": ["code"] },
+	"visual": { "url": "", "viewports": ["1440x900", "1024x768", "390x844"] },
+	"dashboard": { "autoOpen": true, "port": 4327 },
+	"multi": { "maxParallel": 1 },
+	"models": { "analyst": "sonnet", "implementer": "sonnet", "visual": "sonnet", "reviewer": "sonnet", "security": "opus" },
+	"auto": {
+		"maxItems": 3,
+		"fixAttempts": 2,
+		"maxFiles": 12,
+		"risky": [
+			"database migrations or schema changes",
+			"environment, deployment or pipeline config",
+			"authentication, authorization or permissions",
+			"payments, invoices, emails or anything that notifies real people",
+			"deleting data"
+		],
+		"parkAlso": []
+	}
+}

@@ -1,0 +1,145 @@
+---
+name: task
+description: Take one or more {{tracker.label}} work items by ID — read their context, plan, set up a git worktree per item, implement, test, verify and prepare commits. One ID runs in this session; several IDs run in dependency waves with one agent per item. Invoke only by name (/task).
+argument-hint: <id> [<id> ...] [--base <branch>] [--max-parallel <n>] [--review[=code,security,ui,design]] [notes]
+disable-model-invocation: true
+---
+
+Work items: **$ARGUMENTS**
+
+**Language:** replies to me in {{language.replies}}; notes, briefs, agent prompts, commit messages and code comments in {{language.content}}. CLAUDE.md, CLAUDE.local.md, AGENTS.md and memory rules override anything here.
+
+## Mode
+
+- **One ID → single mode.** Do all the work yourself in this session. Only exception: an `Explore` agent for a genuinely wide code search.
+{{#subagents}}- **Several IDs → multi mode.** You orchestrate (section M); agents implement. Keep your own context small: you never read raw tracker data, explore code or drive the browser yourself. If subagents turn out to be unavailable, fall back to running the items one after another in single mode.
+{{/subagents}}{{^subagents}}- **Several IDs →** this agent has no software-factory subagents: run them one after another in single mode, in dependency order, each to a finished checkpoint, and tell me after each.
+{{/subagents}}
+Flags: `--base <branch>` (default `{{git.remote}}/{{git.base}}`); `--max-parallel <n>` (multi, default **{{multi.maxParallel}}**); `--review` runs the default reviewers ({{review.default}}) after implementation, `--review=code,security,ui,design` picks them. **Without `--review` no reviewer runs** — at the end, offer `/task-review`.
+
+## Project context (no need to ask)
+
+{{#dashboard.autoOpen}}- **Dashboard:** when you start (before step 1 or M1), run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.port}}`. It returns immediately; ignore its output and any failure — never let it block the work.{{/dashboard.autoOpen}}
+- Tracker: [tracker.md](tracker.md). Progress notes: [protocol.md](protocol.md) — follow it at every checkpoint.{{#tracker.sync}}
+- **Tracker status sync:** follow the "Status sync" table in [tracker.md](tracker.md) at the moments it lists (plan confirmed, waiting for me, blocked). One call each; a failed call never blocks the work.{{/tracker.sync}}
+- Main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`. Worktree = {{#git.worktrees}}`<main-checkout>/{{paths.worktrees}}/<id>`{{/git.worktrees}}{{^git.worktrees}}none — the main checkout{{/git.worktrees}}. Notes = `<main-checkout>/{{paths.notes}}/`.
+- Branch `{{git.branch}}`, initials = lowercased `git config user.name`.
+- Git-ignored files for the worktree: `node {{swfBin}} copy-ignored <worktree>` copies {{copyIgnored}}. **Never read, print or open those files** — they hold secrets.
+{{#each worktreeSetup}}- Worktree setup: {{.}}
+{{/each}}
+## Scope
+
+{{^scope.whole}}- **Editable only:** {{scope.editable}}. Everything else is read-only.{{/scope.whole}}{{#scope.whole}}- **Editable:** the whole repository — but keep to the item's scope.{{/scope.whole}}
+{{#each scope.rules}}- {{.}}
+{{/each}}- **Tests are mandatory** for the item's scope: [tests.md](tests.md).
+
+## Project skills — load only what matches the files you touch
+
+{{#each skills.map}}- {{when}} → `{{use}}`
+{{/each}}{{#each skills.notes}}- {{.}}
+{{/each}}Don't load a skill "just in case".
+
+## Workspace rules (from step 3 on)
+
+Work only inside the item's worktree: absolute paths for every file op, `git -C <worktree>`, builds and npm commands inside the worktree. Never edit the main checkout or other worktrees (reading is fine).
+
+---
+
+## Single mode
+
+### 1. Context (before touching anything)
+
+- `git fetch {{git.remote}}`. `git worktree list` and `git branch -a --list "*<id>*"` — existing worktree/branch → plan to reuse it and tell me.
+- Read the item as in [tracker.md](tracker.md): fields, comments, relations, attachments, design links.
+- **Project map first:** `node {{swfBin}} map status`. `fresh` / `stale` → read `<main-checkout>/.swf/map/overview.md` and only the module cards for this item's area (cards of stale modules may be out of date — trust the code there); then open just the files they point to. `missing` → say once that `/swf-map` would make every item cheaper; don't build it here.
+- Explore the relevant code in the main checkout (read-only), starting from the map: files likely touched; what the item **creates** and what it **consumes** that doesn't exist on the base yet; out-of-scope dependencies (do they exist on base? is the contract defined?).
+- Out-of-scope work needed and its contract undefined → stop and tell me exactly what must be provided.
+- Write the note now (`Run: task`, `Status: planning`, Context filled) — the only thing created before my confirmation.
+
+### 2. Plan — wait for confirmation
+
+{{#subagents}}**Usage:** if this session runs on plain Opus, suggest once, in one line, `/model opusplan` (Opus plans, Sonnet implements). Don't repeat it.
+
+{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
+
+### 3. Worktree
+
+{{#git.worktrees}}`git worktree add -b <branch> <worktree> <base>` (existing branch → `git worktree add <worktree> <branch>`; existing worktree → reuse; tell me either way). **Copy local config files — also when reusing a worktree:** `node {{swfBin}} copy-ignored <worktree>` (copies {{copyIgnored}} from the main checkout; existing files are kept). Tell me in one line how many files it copied; `0 file(s)` or an error → tell me before building, the app may not start without them. Never open, print or diff those files. Then run worktree setup. Checkpoint (`Status: in-progress`, branch, worktree).{{/git.worktrees}}{{^git.worktrees}}No worktrees in this project: work in the main checkout as [vcs.md](vcs.md) says (clean tree first, record `Base:`; a branch `<branch>` from `<base>` unless vcs.md says to work on the base). `<worktree>` below = the main checkout. Checkpoint (`Status: in-progress`, branch, `Worktree: -`).{{/git.worktrees}}
+
+### 4. Implement
+
+- Load the matching project skills (list above).{{#docs.naming}} Naming: `{{docs.naming}}`.{{/docs.naming}}
+- UI work with a design link: read the design **before** writing markup — [visual-check.md](visual-check.md) section A.
+- Keep scope to the item, match surrounding style, no unrelated reformatting.
+- Checkpoint after each finished chunk.
+
+### 5. Tests (mandatory)
+
+Follow [tests.md](tests.md): update affected tests, add tests for new/changed behavior (bug → regression test), run them filtered until green{{#checks.test}} (`{{checks.test}}`){{/checks.test}}. Only pure markup/CSS changes may skip, with the reason in the note.
+
+### 6. Verify
+
+{{#checks.build}}- **Checks — by script, not by hand:** `node {{swfBin}} check <id>` runs {{#checks.format}}format, {{/checks.format}}build and the test suite in the item's worktree and prints `PASS` or only the failing lines (full report: `<notes>/<id>.check.md`). Don't run those commands yourself and don't re-read their output. A `PASS — cached` means no code changed since the last green run. Red → fix, run it again. It says `no runnable checks` (or lists some as `not run`) → run those by hand: build `{{checks.build}}`{{#checks.test}}; tests `{{checks.test}}`{{/checks.test}}{{#checks.format}}; format `{{checks.format}}`{{/checks.format}} (quiet, `| tail -n 30`).
+{{/checks.build}}{{#each checks.extra}}- {{.}}
+{{/each}}- `git -C <worktree> status --short` and `git -C <worktree> diff --stat <base>` — nothing outside the editable scope changed.
+- **Any UI change → visual check in the browser**, [visual-check.md](visual-check.md) section B{{#subagents}} — run it in a `swf-visual-check` agent (foreground; prompt with worktree, branch, note, design links, app URL, viewports, screenshot folder `<notes>/<id>-screens/`), so screenshots never enter this session; take its text report{{/subagents}}. Sign-in: `node {{swfBin}} browser-auth` gives the saved sign-in file — restore it before asking me to sign in, save it right after I do, and leave the browser open at the end (these rules win over a project visual-check file that says otherwise). Never start/stop the app yourself; ask me to run it from `<worktree>` and wait for my "running". App URL: {{#visual.url}}`{{visual.url}}`{{/visual.url}}{{^visual.url}}ask me once{{/visual.url}}; viewports: {{visual.viewports}}.
+- Report failures honestly with output. Record results under Verification.
+
+### 7. Finish
+
+{{#docs.prChecklist}}- Self-check against `{{docs.prChecklist}}` — `/pr` will have to tick it honestly, so fix gaps now.
+{{/docs.prChecklist}}- `--review` given → run the reviewers exactly as `/task-review` does (clean-context agents, only identifiers in the prompt), show the report, ask which findings to fix.
+- Summarize: branch, worktree, changed files, contract changes, tests + results, visual check (or "not run" + reason), review result (or "not run — `/task-review` available"), open questions. Checkpoint: `node {{swfBin}} note <id> --step "7 — finish"`, `Lock: free`, Next = `/pr` from the worktree. **Not `done`** — `/pr` sets `review`, the merge sets `done`.
+- Propose logical commit(s): {{git.commit}}. **Ask before committing.** Don't push — tell me to run `/pr` from inside the worktree.
+- Don't remove the worktree/branch unless I ask.
+
+---
+
+## M. Multi mode
+
+{{#subagents}}| Role | `subagent_type` | Runs |
+|---|---|---|
+| Analysis | `swf-analyst` | once, foreground |
+| Implementation | `swf-implementer` | one per item, background, ≤ `--max-parallel` at once |
+| Visual check | `swf-visual-check` | one at a time, only when I say the app is running |
+| Review (only with `--review`) | `swf-reviewer-<role>` | per item, background |
+
+### M1. Analysis — before any worktree
+
+1. `git fetch {{git.remote}}`; check worktrees and branches for these IDs.
+2. Launch **one** `swf-analyst` with: the IDs, base, design links and notes from `$ARGUMENTS`, brief path `<notes>/<id>.brief.md`. It writes one brief per item and returns ≤ 60 lines: per item one line (ID, type, title, UI y/n, design y/n, size S/M/L), dependencies with reasons, soft overlaps with shared files, blockers and questions.
+3. Items entirely outside the editable scope → exclude them and tell me.
+4. Present the plan and **wait for confirmation**:
+   - table: ID / title / type / branch / base / wave / depends on / overlaps with;
+   - waves: wave 1 = no hard predecessors; at most `--max-parallel` agents at once, the rest queue;
+   - base: independent → `{{git.remote}}/{{git.base}}`; hard-dependent → predecessor's branch (several → base on one, merge the others);
+   - soft overlaps: per pair, parallel with coordination or serialize;
+   - ask: **may agents make local commits in their branches?** (never push). Without it, dependents get the predecessor's diff as a patch.
+
+### M2. Setup (current wave only)
+
+Per item: worktree, `copy-ignored` and worktree setup exactly as in step 3 of single mode (report copied-file counts per item). Write `<notes>/plan.md` (confirmed plan, graph, per-item status — your source of truth after compaction) and a note per item (`Run: multi`).
+
+### M3. Implementation agents
+
+Launch up to `--max-parallel` `swf-implementer` agents in one message (background). Prompt per item, short:
+`Item: <id>. Worktree: <path>. Branch: <branch>. Base: <base>. Brief: <notes>/<id>.brief.md. Note: <notes>/<id>.md. Commits allowed: yes|no.` plus what I said about this item, and for dependents: `Predecessors: <id>@<branch> — read <notes>/<pred>.md first.`; for soft overlaps: `Shared files with <other-id>: <files> — read <notes>/<other-id>.md before editing them.`
+The agent's own rules (scope, tests, skills, checkpoints, report ≤ 25 lines) are in its definition — don't repeat them.
+
+### M4. Orchestrate
+
+- **An implementer finishes:** read its report (not the note), update `plan.md` and the item's note header (`node {{swfBin}} note <id> --status in-progress --step "<n — name>"` — the dashboard reads notes, not `plan.md`), tell me in 1–2 lines. Check `status --short` and `diff --stat <base>` — files outside scope → send it back via `SendMessage`.
+- **Visual check — only when I say the app is running** for an item. Launch `swf-visual-check` (foreground) with worktree, branch, brief, note, design links, app URL and viewports from step 6, screenshot folder `<notes>/<id>-screens/`. `NEEDS_USER: <what>` → ask me, wait, resume it with `SendMessage`. Discrepancies → send to that implementer; when fixed, ask me to restart the app, re-check with a fresh agent given the previous list.
+- **Review (only with `--review`):** `swf-reviewer-<role>` per chosen role, background, prompt with identifiers only (item, worktree, branch, base, `PR: none`, report file `<notes>/<id>.review-<role>.md`, test classes run). Show me Blocker/Major findings.
+- Start dependents only after the predecessor is done (and its review has no open Blocker, or I say go). Failed/blocked → ask before starting dependents.
+- Parallel items with shared files: `git merge-tree --write-tree <a> <b>`; report conflicts.
+- End of each wave: `plan.md` current, then tell me it's a good moment to `/compact`.
+
+### M5. Final summary
+
+Per item: status, branch, worktree, base, commits (or "uncommitted"), tests + results, visual check, review (or "not run"), open questions. Then PR order: stacked → `/pr --target <pred-branch>` (or after the predecessor merges); independent → base. Run `/pr` from inside each worktree.
+{{/subagents}}{{^subagents}}Not available in this tool: run the items one by one in single mode, in dependency order (an item that consumes another's contracts goes after it, based on its branch).
+{{/subagents}}
+## Resuming
+
+The limit may stop any step. Another session or tool continues with `/task-continue <id>` (or "continue with task <id>").

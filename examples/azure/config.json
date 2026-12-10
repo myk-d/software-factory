@@ -1,0 +1,16 @@
+{
+	"name": "portal",
+	"agents": ["claude", "gemini"],
+	"language": { "replies": "English", "content": "English", "announce": "English" },
+	"tracker": { "type": "azure", "org": "acme", "project": "Portal" },
+	"vcs": { "type": "azure", "org": "acme", "project": "Portal", "repo": "portal-web" },
+	"git": { "base": "development", "integrate": "merge" },
+	"pr": { "title": "#{id} | {Short description}", "defaultTarget": "development", "template": ".azuredevops/pull_request_template.md" },
+	"announce": { "enabled": true, "header": "NEW PR" },
+	"knowledge": { "docs": ["docs/planning"], "wiki": true },
+	"checks": {
+		"build": "dotnet build <worktree>/<affected project> -v q -nologo (each affected project)",
+		"test": "dotnet test --project <worktree>/tests/Portal.Tests -- --filter-class \"*<TestClass>\"",
+		"commands": { "build": "dotnet build Portal.slnx -v q -nologo", "test": "dotnet test Portal.slnx --no-build -v q" }
+	}
+}

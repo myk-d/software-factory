@@ -1,0 +1,7 @@
+{
+	"name": "side-project",
+	"agents": ["claude"],
+	"tracker": { "type": "markdown", "dir": "tasks", "prefix": "T", "sync": true },
+	"vcs": { "type": "local" },
+	"checks": { "build": "go vet ./...", "test": "go test ./..." }
+}

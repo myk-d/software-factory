@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>software-factory</title>
+<link rel="icon" href="data:,">
+<style>
+	:root {
+		--bg: #111318; --panel: #171a21; --card: #1d2029; --card-2: #232734; --line: #2a2e3b;
+		--text: #e6e7ec; --muted: #8a8fa3; --faint: #5d6276;
+		--live: #7dd3fc; --ok: #4ade80; --warn: #fbbf24; --you: #f87171; --done: #a78bfa;
+		--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; }
+	body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+	button { font: inherit; color: inherit; }
+
+	header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 22px 28px 6px; }
+	h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+	.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+	.filter { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+	.filter:hover { color: var(--text); }
+	.filter.on { background: var(--card-2); color: var(--text); border-color: var(--muted); }
+	.filter .n { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-left: 4px; }
+	.status { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+	header [data-today] { margin-left: auto; } header [data-today] + .status { margin-left: 12px; }
+	.status .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+	.status.error { color: var(--you); } .status.error .dot { background: var(--you); }
+
+	.board { display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); gap: 12px; padding: 18px 28px 32px; align-items: start; }
+	.col-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 9px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+	.col-head h2 { margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+	.col-head .who { font-size: 11px; color: var(--faint); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.col-head .count { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+	.col.human .col-head { border-bottom-color: color-mix(in srgb, var(--you) 55%, transparent); }
+	.col.human h2 { color: var(--you); }
+	.col.done h2 { color: var(--done); }
+	.empty { color: var(--faint); font-size: 12px; padding: 2px; }
+
+	.card { display: block; width: 100%; text-align: left; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px 10px; margin-bottom: 10px; transition: background .15s, transform .15s; }
+	.card:hover { background: var(--card-2); transform: translateY(-1px); }
+	.card:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+	.card.live { border-color: color-mix(in srgb, var(--live) 40%, var(--line)); }
+	.card.human { border-color: var(--you); box-shadow: 0 8px 24px -14px var(--you); }
+	.card.stale { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+	.card.done { opacity: .7; }
+	.top { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; min-width: 0; }
+	.id { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.meta .proj { color: var(--text); opacity: .7; }
+	.flag { margin-left: auto; flex: none; font-size: 10px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--you); }
+	.flag.warn { color: var(--warn); }
+	.pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+	.title { font-size: 13px; line-height: 1.4; margin: 0 0 8px; }
+	.steps { display: flex; gap: 3px; }
+	.st { flex: 1; height: 16px; border-radius: 4px; font-family: var(--mono); font-size: 9.5px; line-height: 15px; text-align: center; border: 1px dashed var(--faint); color: var(--faint); }
+	.st.past { border: 1px solid transparent; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+	.st.now { border: 1px solid var(--live); color: var(--live); }
+	.card.live .st.now { animation: breathe 1.6s ease-in-out infinite; }
+	.card.human .st.now { border-color: var(--you); color: var(--you); }
+	.meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+	.meta .cache { color: var(--faint); }
+	.hint { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+	.sum { margin: 2px 0 6px; font-size: 12.5px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+	.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+	.chip { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--card-2); color: var(--muted); }
+	.chip.bad { color: var(--you); } .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); }
+	.col.paused h2 { color: var(--warn); }
+	.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+	.btn { background: var(--card-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+	.btn:hover { border-color: var(--muted); } .btn.primary { border-color: var(--live); color: var(--live); }
+	.btn:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+	select, textarea { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; }
+	.answer { display: none; width: 100%; margin-top: 8px; }
+	.answer.on { display: block; }
+	.answer textarea { width: 100%; min-height: 70px; resize: vertical; }
+	.d-sum { margin-top: 8px; font-size: 13px; color: var(--text); }
+	.d-block { margin-top: 8px; font-size: 12.5px; color: var(--you); }
+	.d-block li { margin: 2px 0; }
+	.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+	.toast.on { opacity: 1; }
+	.hint .cmd { display: block; margin-top: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+	@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+	@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+	@media (prefers-reduced-motion: reduce) { .pulse, .st.now { animation: none !important; } }
+
+	footer { padding: 0 28px 28px; display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+	footer b { color: var(--text); font-weight: 600; }
+	footer .proj-usage { color: var(--faint); }
+
+	.scrim { position: fixed; inset: 0; background: rgba(4, 5, 9, .55); opacity: 0; pointer-events: none; transition: opacity .2s; }
+	.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(900px, 100vw); background: var(--panel); border-left: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr; transform: translateX(100%); transition: transform .25s ease; }
+	.open .scrim { opacity: 1; pointer-events: auto; }
+	.open .drawer { transform: none; }
+	.d-head { padding: 18px 22px 14px; border-bottom: 1px solid var(--line); position: relative; }
+	.d-head h3 { margin: 4px 44px 6px 0; font-size: 16px; line-height: 1.35; }
+	.d-meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+	.d-links { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-family: var(--mono); font-size: 11.5px; }
+	.d-links a { color: var(--live); text-decoration: none; } .d-links a:hover { text-decoration: underline; }
+	.d-links span { color: var(--faint); }
+	.close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: none; cursor: pointer; color: var(--muted); font-size: 18px; }
+	.close:hover { color: var(--text); }
+	.d-body { display: grid; grid-template-columns: 190px 1fr; min-height: 0; }
+	.files { border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
+	.file { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 5px 8px; cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.file:hover { background: var(--card); color: var(--text); }
+	.file.on { background: var(--card-2); color: var(--text); }
+	.doc { overflow-y: auto; padding: 20px 26px 60px; min-width: 0; }
+
+	.md { max-width: 700px; line-height: 1.65; }
+	.md > :first-child { margin-top: 0; }
+	.md h1, .md h2, .md h3, .md h4 { line-height: 1.3; margin: 1.5em 0 .5em; }
+	.md h1 { font-size: 19px; } .md h2 { font-size: 15px; } .md h3, .md h4 { font-size: 14px; color: var(--muted); }
+	.md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0 0 .9em; }
+	.md ul, .md ol { padding-left: 1.3em; }
+	.md code { font-family: var(--mono); font-size: 12px; background: var(--card); padding: 1px 5px; border-radius: 4px; }
+	.md pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+	.md pre code { background: none; padding: 0; }
+	.md blockquote { border-left: 2px solid var(--line); padding-left: 12px; color: var(--muted); }
+	.md a { color: var(--live); }
+	.md table { border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; }
+	.md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+	.md .header { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; }
+	.md .waiting { border: 1px solid var(--you); color: var(--text); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; }
+
+	@media (max-width: 1200px) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 26px; } }
+	@media (max-width: 680px) {
+		header { padding: 16px 16px 4px; } .board { grid-template-columns: 1fr; padding: 14px 16px 28px; } footer { padding: 0 16px 22px; }
+		.d-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+		.files { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+		.file { width: auto; } .doc { padding: 16px; }
+	}
+</style>
+</head>
+<body>
+<header>
+	<h1>software-factory</h1>
+	<div class="filters" id="filters"></div>
+	<button class="btn" data-today title="Copy the day summary for a standup (same as swf today)">Day summary</button>
+	<div class="status" id="status">connecting…</div>
+</header>
+<main class="board" id="board"></main>
+<footer id="footer"></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="scrim" data-close></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+	<div class="d-head">
+		<div class="d-meta" id="d-meta"></div>
+		<h3 id="d-title"></h3>
+		<div class="d-links" id="d-links"></div>
+		<div class="d-sum" id="d-sum"></div>
+		<ul class="d-block" id="d-block"></ul>
+		<div class="actions" id="d-actions">
+			<button class="btn primary" data-act="copy">Copy the resume command</button>
+			<label>Status <select id="d-status"><option value="planning">planning</option><option value="in-progress">in-progress</option><option value="waiting">waiting</option><option value="blocked">blocked</option><option value="review">review</option><option value="done">done</option></select></label>
+			<button class="btn" data-act="status">Change</button>
+			<button class="btn" data-act="answer-open">Answer the agent</button>
+		</div>
+		<div class="answer" id="d-answer">
+			<textarea id="d-answer-text" placeholder="Your answer to the agent's question — written to the note (Next); the agent reads it on /task-continue"></textarea>
+			<div class="actions"><button class="btn primary" data-act="answer">Write to the note</button><button class="btn" data-act="answer-close">Cancel</button></div>
+		</div>
+		<button class="close" data-close aria-label="Close">×</button>
+	</div>
+	<div class="d-body">
+		<nav class="files" id="d-files"></nav>
+		<article class="doc"><div class="md" id="d-doc"></div></article>
+	</div>
+</aside>
+
+<script>
+const POLL_MS = 3000
+const COLUMNS = [
+	{ key: 'plan', label: 'Context · plan', who: 'steps 1–2' },
+	{ key: 'build', label: 'Build', who: 'steps 3–4' },
+	{ key: 'tests', label: 'Tests', who: 'step 5' },
+	{ key: 'verify', label: 'Verify', who: 'step 6 · checks / visual' },
+	{ key: 'finish', label: 'Finish', who: 'step 7 · commit / PR' },
+	{ key: 'review', label: 'In review', who: 'PR waits for merge' },
+	{ key: 'human', label: 'Waiting on you', who: 'you', cls: 'human' },
+	{ key: 'paused', label: 'Paused', who: 'limit? resume', cls: 'paused', hideEmpty: true },
+	{ key: 'done', label: 'Done', who: '', cls: 'done' },
+]
+const STEP_NAMES = ['context', 'plan', 'start', 'build', 'tests', 'verify', 'finish']
+
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const store = {
+	get: (k) => { try { return localStorage.getItem(k) } catch { return null } },
+	set: (k, v) => { try { localStorage.setItem(k, v) } catch {} },
+}
+
+let state = null
+let filter = store.get('swf.filter') || ''
+let lastHtml = ''
+let open = null // { key, id, file, text }
+
+const tok = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
+function ago(ms) {
+	const min = Math.max(0, Math.floor((Date.now() - ms) / 60000))
+	if (min < 60) return `${min} min`
+	if (min < 1440) return `${Math.floor(min / 60)} h`
+	return `${Math.floor(min / 1440)} d`
+}
+const taskKey = (t) => `${t.projectKey}::${t.id}`
+
+function chips(t) {
+	const c = [
+		t.blockers?.length ? `<span class="chip bad" title="${esc(t.blockers.join('\n'))}">blockers: ${t.blockers.length}</span>` : '',
+		t.answered ? '<span class="chip ok">answered — resume</span>' : '',
+		t.parent ? `<span class="chip">part of ${esc(t.parent)}</span>` : '',
+		t.links?.length ? `<a class="chip" href="${esc(t.links[0])}" target="_blank" rel="noopener">PR</a>` : '',
+	].join('')
+	return c ? `<div class="chips">${c}</div>` : ''
+}
+
+function card(t) {
+	const human = t.col === 'human'
+	const flag = t.merged ? '<span class="flag warn" title="The PR is merged but the note is still open">merged</span>'
+		: t.status === 'blocked' ? '<span class="flag">blocked</span>'
+		: human ? '<span class="flag">your call</span>'
+		: t.stale ? '<span class="flag warn">stopped</span>' : ''
+	const steps = STEP_NAMES.map((name, i) => {
+		const n = i + 1
+		const cls = t.status === 'done' || t.status === 'review' || t.merged || n < t.step ? 'past' : n === t.step ? 'now' : ''
+		return `<span class="st ${cls}" title="${n} — ${name}">${n}</span>`
+	}).join('')
+	const meta = [
+		filter ? '' : `<span class="proj">${esc(t.project)}</span>`,
+		t.agent ? `<span>${esc(t.agent)}</span>` : '',
+		t.run === 'auto' ? '<span title="/swf-run">auto</span>' : '',
+		`<span title="updated">${ago(t.updated)}</span>`,
+		t.tokens.io ? `<span title="input + output + cache writes (Claude Code); in brackets: cache reads, cheap">${tok(t.tokens.io)} tok <span class="cache">(${tok(t.tokens.cache)})</span></span>` : '',
+	].join('')
+	const cont = `/task-continue ${esc(t.id)}`
+	const hint = t.merged
+		? `<div class="hint">Branch ${esc(t.branch)} is already in the base — the "Close merged" button below closes the note.</div>`
+		: human
+		? `<div class="hint">${esc(t.waiting || (t.status === 'blocked' ? 'Blocked — see the note' : 'Waiting for your answer'))}<span class="cmd">${cont}</span></div>`
+		: t.stale ? `<div class="hint">No note update for ${ago(t.lock?.at || t.updated)} — usage limit? Resume in another agent:<span class="cmd">${cont}</span></div>` : ''
+	return `<article class="card ${t.live ? 'live' : ''} ${human ? 'human' : ''} ${t.stale && !human && !t.merged ? 'stale' : ''} ${t.col === 'done' ? 'done' : ''}" data-task="${esc(taskKey(t))}" tabindex="0">
+		<div class="top">${t.live ? '<span class="pulse" title="working"></span>' : ''}<span class="id">${esc(t.id)}</span>${flag}</div>
+		<p class="title">${esc(t.title)}</p>
+		${t.summary ? `<p class="sum">${esc(t.summary)}</p>` : ''}
+		<div class="steps">${steps}</div>
+		${chips(t)}
+		<div class="meta">${meta}</div>
+		${hint}
+	</article>`
+}
+
+function render() {
+	const tasks = state.tasks.filter((t) => !filter || t.projectKey === filter)
+	const byCol = new Map(COLUMNS.map((c) => [c.key, []]))
+	for (const t of tasks) byCol.get(t.col)?.push(t)
+	for (const list of byCol.values()) list.sort((a, b) => b.updated - a.updated)
+
+	const counts = new Map()
+	for (const t of state.tasks) if (t.col !== 'done') counts.set(t.projectKey, (counts.get(t.projectKey) || 0) + 1)
+	const filters = [{ key: '', name: 'All' }, ...state.projects].map((p) =>
+		`<button class="filter ${filter === p.key ? 'on' : ''}" data-filter="${esc(p.key)}">${esc(p.name)}${p.key && counts.get(p.key) ? `<span class="n">${counts.get(p.key)}</span>` : ''}</button>`).join('')
+
+	const shown = COLUMNS.filter((c) => !c.hideEmpty || byCol.get(c.key).length)
+	$('board').style.setProperty('--cols', shown.length)
+	const board = shown.map((c) => `
+		<section class="col ${c.cls || ''}">
+			<div class="col-head"><h2>${c.label}</h2><span class="who">${c.who}</span><span class="count">${byCol.get(c.key).length || ''}</span></div>
+			${byCol.get(c.key).map(card).join('') || '<div class="empty">—</div>'}
+		</section>`).join('')
+
+	const T = state.totals
+	const live = tasks.filter((t) => t.live).length
+	const waiting = tasks.filter((t) => t.col === 'human').length
+	const perProject = state.projects.filter((p) => p.week.io).map((p) => `${esc(p.name)} ${tok(p.week.io)}`).join(' · ')
+	const mergedBy = new Map()
+	for (const t of tasks) if (t.merged) mergedBy.set(t.projectKey, (mergedBy.get(t.projectKey) || 0) + 1)
+	const syncBtns = [...mergedBy].map(([k, n]) => `<button class="btn" data-sync="${esc(k)}">Close ${n} merged in ${esc(state.projects.find((p) => p.key === k)?.name ?? k)}</button>`).join('')
+	const footer = syncBtns + `
+		<span><b>${live}</b> working · <b>${waiting}</b> waiting on you</span>
+		<span>Claude Code today <b>${tok(T.today.io)}</b> tok <span class="proj-usage">+ ${tok(T.today.cache)} cache</span></span>
+		<span>7 days <b>${tok(T.week.io)}</b> tok <span class="proj-usage">+ ${tok(T.week.cache)} cache</span></span>
+		${perProject ? `<span class="proj-usage">7 days by project: ${perProject}${T.other.io ? ` · other ${tok(T.other.io)}` : ''}</span>` : ''}
+		<span class="proj-usage">other agents: activity only, no token counts</span>`
+
+	const html = filters + board + footer
+	if (html !== lastHtml) {
+		lastHtml = html
+		$('filters').innerHTML = filters
+		$('board').innerHTML = state.projects.length ? board : `<div class="empty" style="grid-column:1/-1">No projects yet. Run <code>swf update</code> in a project and it shows up here.</div>`
+		$('footer').innerHTML = footer
+	}
+	const pending = state.tasks.filter((t) => t.col === 'human').length
+	document.title = pending ? `(${pending}) software-factory` : 'software-factory'
+}
+
+async function poll() {
+	try {
+		const res = await fetch('/api/state', { cache: 'no-store' })
+		if (!res.ok) throw new Error(`HTTP ${res.status}`)
+		state = await res.json()
+		if (filter && !state.projects.some((p) => p.key === filter)) filter = ''
+		render()
+		if (open) await refreshDrawer()
+		$('status').className = 'status'
+		$('status').innerHTML = `<span class="dot"></span>${new Date().toLocaleTimeString()}`
+	} catch (e) {
+		$('status').className = 'status error'
+		$('status').innerHTML = `<span class="dot"></span>${esc(e.message === 'Failed to fetch' ? 'dashboard stopped — run swf dashboard' : e.message)}`
+	}
+}
+
+// ---------- drawer ----------
+async function refreshDrawer() {
+	const t = state.tasks.find((x) => taskKey(x) === open.key)
+	if (!t) return
+	$('d-meta').textContent = `${t.id} · ${t.project} · step ${t.step}${t.stepName ? ` — ${t.stepName}` : ''} · ${t.status}${t.agent ? ` · ${t.agent}` : ''}`
+	$('d-title').textContent = t.title
+	const links = [
+		`<a href="vscode://file/${encodeURI(t.path)}">open in VS Code</a>`,
+		t.branch ? `<span>${esc(t.branch)}</span>` : '',
+		...t.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.match(/\/(?:pull|pullrequest|merge_requests)\/(\d+)/)?.[0] ? `PR #${u.match(/(\d+)$/)[1]}` : u)}</a>`),
+		t.tokens.io ? `<span>${tok(t.tokens.io)} tok · ${tok(t.tokens.cache)} cache</span>` : '',
+	]
+	$('d-links').innerHTML = links.join('')
+	$('d-sum').textContent = t.summary || ''
+	$('d-block').innerHTML = (t.blockers || []).map((b) => `<li>${inline(b)}</li>`).join('')
+	if (document.activeElement !== $('d-status')) $('d-status').value = t.status
+	if (!t.files.includes(open.file)) open.file = t.files[0]
+	$('d-files').innerHTML = t.files.map((f) => `<button class="file ${f === open.file ? 'on' : ''}" data-file="${esc(f)}" title="${esc(f)}">${esc(fileLabel(t, f))}</button>`).join('')
+	const res = await fetch(`/api/file?project=${encodeURIComponent(t.projectKey)}&name=${encodeURIComponent(open.file)}`, { cache: 'no-store' })
+	const text = res.ok ? await res.text() : `Could not read ${open.file}`
+	if (text !== open.text) {
+		open.text = text
+		$('d-doc').innerHTML = open.file === t.file ? noteHtml(text, t) : markdown(text)
+	}
+}
+
+function fileLabel(t, f) {
+	if (f === t.file) return 'note'
+	if (f === 'plan.md') return 'plan (multi)'
+	const m = f.match(/\.(brief|check|review-([\w-]+))\.md$/)
+	return m ? (m[1] === 'brief' ? 'brief' : m[1] === 'check' ? 'checks' : `review: ${m[2]}`) : f
+}
+
+// The note's header lines go into a box, WAITING on top.
+function noteHtml(text, t) {
+	const lines = text.replace(/\r/g, '').split('\n')
+	let i = 1
+	const head = []
+	while (i < lines.length && /^\w[\w ]*:\s/.test(lines[i])) head.push(lines[i++])
+	return (t.waiting ? `<div class="waiting"><b>Waiting on you:</b> ${inline(t.waiting)}</div>` : '')
+		+ (head.length ? `<div class="header">${esc(head.join('\n'))}</div>` : '')
+		+ markdown(lines.slice(i).join('\n'))
+}
+
+function openTask(key) {
+	open = { key, file: null, text: null }
+	document.body.classList.add('open')
+	refreshDrawer().catch((e) => { $('d-doc').innerHTML = `<p>${esc(e.message)}</p>` })
+}
+function closeDrawer() { open = null; document.body.classList.remove('open') }
+
+document.addEventListener('click', (e) => {
+	if (e.target.closest('a')) return
+	const f = e.target.closest('[data-filter]')
+	if (f) { filter = f.dataset.filter; store.set('swf.filter', filter); return render() }
+	const c = e.target.closest('[data-task]')
+	if (c) return openTask(c.dataset.task)
+	const file = e.target.closest('[data-file]')
+	if (file && open) { open.file = file.dataset.file; open.text = null; $('d-doc').parentElement.scrollTop = 0; return refreshDrawer() }
+	if (e.target.closest('[data-close]')) closeDrawer()
+	const act = e.target.closest('[data-act]')?.dataset.act
+	if (act) doAction(act)
+	if (e.target.closest('[data-today]')) {
+		fetch(`/api/today${filter ? `?project=${encodeURIComponent(filter)}` : ''}`).then((r) => r.text()).then(async (t) => {
+			try { await navigator.clipboard.writeText(t); toast('Day summary copied') } catch { toast('Could not copy — run swf today') }
+		})
+		return
+	}
+	const sync = e.target.closest('[data-sync]')
+	if (sync) post('sync', { project: sync.dataset.sync }).then((r) => toast(r.closed.length ? `Closed: ${r.closed.join(', ')}` : 'No open notes with merged branches'))
+})
+
+function toast(msg) {
+	$('toast').textContent = msg
+	$('toast').classList.add('on')
+	clearTimeout(toast.t)
+	toast.t = setTimeout(() => $('toast').classList.remove('on'), 2600)
+}
+async function post(action, body) {
+	const r = await fetch(`/api/action/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+	if (!r.ok) { toast(`Error: ${await r.text()}`); throw new Error(r.status) }
+	const out = await r.json()
+	await poll()
+	return out
+}
+async function doAction(act) {
+	const t = open && state.tasks.find((x) => taskKey(x) === open.key)
+	if (!t) return
+	const base = { project: t.projectKey, id: t.id }
+	if (act === 'copy') {
+		const cmd = `/task-continue ${t.id}`
+		try { await navigator.clipboard.writeText(cmd); toast(`Copied: ${cmd}`) } catch { toast(cmd) }
+	} else if (act === 'status') {
+		await post('status', { ...base, status: $('d-status').value }); toast(`${t.id}: ${$('d-status').value}`)
+	} else if (act === 'answer-open') {
+		$('d-answer').classList.add('on'); $('d-answer-text').focus()
+	} else if (act === 'answer-close') {
+		$('d-answer').classList.remove('on')
+	} else if (act === 'answer') {
+		const text = $('d-answer-text').value.trim()
+		if (!text) return
+		await post('answer', { ...base, text })
+		$('d-answer-text').value = ''; $('d-answer').classList.remove('on')
+		toast('Saved. Resume the task: /task-continue ' + t.id)
+	}
+}
+document.addEventListener('keydown', (e) => {
+	if (e.key === 'Escape') return closeDrawer()
+	const c = e.target.closest?.('[data-task]')
+	if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTask(c.dataset.task) }
+})
+
+// ---------- markdown (enough for notes, briefs and reviews; everything is escaped first) ----------
+function inline(s) {
+	const code = []
+	return esc(s)
+		.replace(/`([^`]+)`/g, (_, c) => `\u0001${code.push(c) - 1}\u0001`)
+		.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+		.replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+		.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+		.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+		.replace(/\u0001(\d+)\u0001/g, (_, n) => `<code>${code[n]}</code>`)
+}
+
+function markdown(src) {
+	const lines = src.replace(/\r/g, '').split('\n')
+	const isList = (l) => /^\s*([-*+]|\d+\.)\s+/.test(l)
+	const isStart = (l) => /^(#{1,6}\s|```|\s*>|\|)/.test(l) || isList(l)
+	let html = ''
+	for (let i = 0; i < lines.length;) {
+		const l = lines[i]
+		if (!l.trim()) { i++; continue }
+		if (l.startsWith('```')) {
+			const body = []
+			for (i++; i < lines.length && !lines[i].startsWith('```'); i++) body.push(lines[i])
+			i++
+			html += `<pre><code>${esc(body.join('\n'))}</code></pre>`
+			continue
+		}
+		const h = l.match(/^(#{1,6})\s+(.*)$/)
+		if (h) { const n = Math.min(h[1].length, 4); html += `<h${n}>${inline(h[2])}</h${n}>`; i++; continue }
+		if (/^\s*>/.test(l)) {
+			const body = []
+			while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ''))
+			html += `<blockquote>${markdown(body.join('\n'))}</blockquote>`
+			continue
+		}
+		if (l.startsWith('|')) {
+			const rows = []
+			while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++])
+			const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim()))
+			html += '<table>' + rows.filter((r) => !/^\|[\s:|-]+\|$/.test(r)).map((r, n) => `<tr>${cells(r).map((c) => n ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('') + '</table>'
+			continue
+		}
+		if (isList(l)) {
+			const ordered = /^\s*\d+\./.test(l)
+			const items = []
+			while (i < lines.length && (isList(lines[i]) || (items.length && /^\s{2,}\S/.test(lines[i])))) {
+				const x = lines[i++]
+				if (isList(x)) items.push({ pad: x.match(/^\s*/)[0].length, text: x.replace(/^\s*([-*+]|\d+\.)\s+/, '') })
+				else items[items.length - 1].text += ' ' + x.trim()
+			}
+			const lis = items.map(({ pad, text }) => {
+				const task = text.match(/^\[([ xX])\]\s+(.*)$/)
+				const style = pad ? ` style="margin-left:${pad * 0.6}em"` : ''
+				return task ? `<li${style}>${task[1] === ' ' ? '☐' : '☑'} ${inline(task[2])}</li>` : `<li${style}>${inline(text)}</li>`
+			}).join('')
+			html += ordered ? `<ol>${lis}</ol>` : `<ul>${lis}</ul>`
+			continue
+		}
+		const para = []
+		while (i < lines.length && lines[i].trim() && !isStart(lines[i])) para.push(lines[i++])
+		html += `<p>${inline(para.join(' '))}</p>`
+	}
+	return html
+}
+
+poll()
+setInterval(poll, POLL_MS)
+</script>
+</body>
+</html>

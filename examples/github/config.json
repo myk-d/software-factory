@@ -1,0 +1,10 @@
+{
+	"name": "web-app",
+	"agents": ["claude", "codex"],
+	"tracker": { "type": "github", "repo": "acme/web-app", "sync": true },
+	"vcs": { "type": "github", "repo": "acme/web-app" },
+	"git": { "base": "main" },
+	"scope": { "editable": ["src/", "tests/", "package.json"], "rules": ["All UI strings go through `src/i18n`."] },
+	"checks": { "build": "npm run lint && npx tsc --noEmit", "test": "npx vitest run", "format": "npx prettier --check ." },
+	"visual": { "url": "http://localhost:5173" }
+}

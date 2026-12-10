@@ -1,0 +1,542 @@
+#!/usr/bin/env node
+// swf (software-factory) — installs and updates agent skills in a project from .swf/config.json.
+// No dependencies. Node >= 18. Works on Linux, macOS and Windows.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { registerProject, startDashboard, ensureDashboard, parseNote, isMerged, setNoteFields, NOTE_STATUSES as STATUSES, FREEING, buildToday, STATE_DIR } from './dashboard.mjs';
+
+const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN = path.join(HOME, 'bin', 'swf.mjs');
+const VERSION = JSON.parse(fs.readFileSync(path.join(HOME, 'package.json'), 'utf8')).version;
+
+// Claude Code gets skills and subagents; every other agent reads the shared Agent Skills folder (.agents/skills)
+// and runs the skills inline, without subagents.
+const TARGETS = {
+	claude: { skills: '.claude/skills', agents: '.claude/agents' },
+	codex: { skills: '.agents/skills', agents: null },
+	gemini: { skills: '.agents/skills', agents: null },
+	antigravity: { skills: '.agents/skills', agents: null },
+	cursor: { skills: '.agents/skills', agents: null },
+	copilot: { skills: '.agents/skills', agents: null },
+};
+const GLOBAL_SKILL_DIRS = [
+	{ dir: '~/.claude/skills', always: true },
+	{ dir: '~/.codex/skills', parent: '~/.codex' },
+	{ dir: '~/.gemini/skills', parent: '~/.gemini' },
+	{ dir: '~/.cursor/skills', parent: '~/.cursor' },
+	{ dir: '~/.copilot/skills', parent: '~/.copilot' },
+];
+const PORT = 4327;
+const DOC_FILES = { tests: 'tests.md', visualCheck: 'visual-check.md', reviewChecklist: 'review-checklist.md', prRules: 'pr-rules.md' };
+
+// ---------- utils ----------
+const expand = (p) => (p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const exists = (f) => fs.existsSync(f);
+const write = (f, s) => (fs.mkdirSync(path.dirname(f), { recursive: true }), fs.writeFileSync(f, s));
+const die = (msg) => (console.error(`swf: ${msg}`), process.exit(1));
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const merge = (a, b) => {
+	if (!isObj(a) || !isObj(b)) return b === undefined ? a : b;
+	const out = { ...a };
+	for (const [k, v] of Object.entries(b)) out[k] = merge(a[k], v);
+	return out;
+};
+const get = (obj, key) => (key === '.' ? (obj && '.' in obj ? obj['.'] : obj) : key.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj));
+const truthy = (v) => (Array.isArray(v) ? v.length > 0 : isObj(v) ? v.enabled !== false && Object.keys(v).length > 0 : !!v);
+const fmt = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? `\`${x}\`` : JSON.stringify(x))).join(', ') : v ?? '');
+
+// ---------- template renderer ----------
+// {{a.b}}  value (arrays -> `x`, `y`)      {{#a}}..{{/a}} if truthy     {{^a}}..{{/a}} if falsy
+// {{#each a}}..{{.}} / {{field}}..{{/each}} loop     {{> tracker/name}} partial from adapters/<tracker.type>/name.md
+function render(tpl, ctx, root = ctx, depth = 0) {
+	if (depth > 20) throw new Error('template nesting too deep');
+	tpl = tpl.replace(/\{\{>\s*([\w./-]+)\s*\}\}/g, (_, name) => {
+		const f = path.join(HOME, 'core', `${name}.md`);
+		if (!exists(f)) throw new Error(`partial not found: ${name} (${f})`);
+		return render(fs.readFileSync(f, 'utf8'), ctx, root, depth + 1);
+	});
+	tpl = tpl.replace(/\{\{#each ([\w.]+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, key, body) =>
+		(get(ctx, key) ?? get(root, key) ?? [])
+			.map((item) => render(body, isObj(item) ? { ...root, ...item, '.': item } : { ...root, '.': item }, root, depth + 1))
+			.join(''),
+	);
+	tpl = tpl.replace(/\{\{([#^])([\w.]+)\}\}([\s\S]*?)\{\{\/\2\}\}/g, (_, op, key, body) => {
+		const v = get(ctx, key) ?? get(root, key);
+		return (op === '#') === truthy(v) ? render(body, ctx, root, depth + 1) : '';
+	});
+	return tpl.replace(/\{\{([\w.]+)\}\}/g, (m, key) => {
+		const v = get(ctx, key) ?? get(root, key);
+		if (v === undefined) throw new Error(`missing config value: ${key}`);
+		return fmt(v);
+	});
+}
+
+// ---------- project ----------
+function projectRoot(dir) {
+	try {
+		return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+	} catch {
+		return path.resolve(dir);
+	}
+}
+function gitCommonDir(root) {
+	try {
+		return path.resolve(root, execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim());
+	} catch {
+		return null;
+	}
+}
+const TRACKER_LABELS = { github: 'GitHub Issues', jira: 'Jira', azure: 'Azure DevOps', gitlab: 'GitLab Issues', markdown: 'markdown tasks' };
+const VCS_LABELS = { github: 'GitHub', azure: 'Azure DevOps', gitlab: 'GitLab', local: 'local git' };
+const DEFAULTS = () => readJson(path.join(HOME, 'core', 'defaults.json'));
+const MANIFEST = () => readJson(path.join(HOME, 'core', 'manifest.json'));
+export const TRACKERS = () => fs.readdirSync(path.join(HOME, 'adapters', 'tracker')).map((f) => f.replace(/\.md$/, ''));
+export const VCSES = () => fs.readdirSync(path.join(HOME, 'adapters', 'vcs')).map((f) => f.replace(/\.md$/, ''));
+function loadConfig(root) {
+	const f = path.join(root, '.swf', 'config.json');
+	if (!exists(f)) die(`no ${f}. Run the swf-setup skill in this project (or \`swf init\`).`);
+	const cfg = merge(DEFAULTS(), readJson(f));
+	if (!TRACKERS().includes(cfg.tracker?.type)) die(`tracker.type "${cfg.tracker?.type}" — one of ${TRACKERS().join(', ')}`);
+	if (!VCSES().includes(cfg.vcs?.type)) die(`vcs.type "${cfg.vcs?.type}" — one of ${VCSES().join(', ')}`);
+	for (const t of cfg.agents ?? []) if (!TARGETS[t]) die(`unknown agent "${t}" — one of ${Object.keys(TARGETS).join(', ')}`);
+	cfg.swfBin = BIN.split(path.sep).join('/');
+	cfg.swfVersion = VERSION;
+	cfg.vcs.pr = cfg.vcs.type !== 'local';
+	cfg.tracker.label ||= TRACKER_LABELS[cfg.tracker.type] ?? cfg.tracker.type;
+	cfg.vcs.label ||= VCS_LABELS[cfg.vcs.type] ?? cfg.vcs.type;
+	if (cfg.vcs.type === 'local') cfg.git.worktrees = false;
+	cfg.scope.whole = !cfg.scope.editable?.length;
+	if (cfg.scope.whole) cfg.scope.editable = ['**'];
+	return { cfg, manifest: MANIFEST() };
+}
+
+function docSource(cfg, root, key) {
+	const local = cfg.docs?.[key];
+	if (local && exists(path.join(root, local))) return path.join(root, local);
+	return path.join(HOME, 'core', 'shared', DOC_FILES[key]);
+}
+
+// Builds the list of files to generate: { rel, content }
+function plan(root) {
+	const { cfg, manifest } = loadConfig(root);
+	const gd = gitCommonDir(root);
+	const repoName = path.basename(gd && path.basename(gd) === '.git' ? path.dirname(gd) : root);
+	cfg.paths = Object.fromEntries(Object.entries(cfg.paths ?? {}).map(([k, v]) => [k, String(v).replaceAll('{repo}', repoName)]));
+	const out = [];
+	const seen = new Set();
+	const banner = (s) => s.replace(/^(---\n[\s\S]*?\n---\n)/, `$1<!-- generated by software-factory ${VERSION} from .swf/config.json — edit the config, not this file -->\n`);
+	const push = (rel, content) => { if (!seen.has(rel)) { seen.add(rel); out.push({ rel, content }); } };
+	const skills = manifest.skills.filter((s) => !(manifest.needsPr ?? []).includes(s) || cfg.vcs.pr);
+	for (const agent of cfg.agents ?? ['claude']) {
+		const t = TARGETS[agent];
+		const ctx = { ...cfg, agent, subagents: !!t.agents };
+		for (const name of skills) {
+			const srcDir = path.join(HOME, 'core', 'skills', name);
+			for (const f of fs.readdirSync(srcDir)) {
+				const body = render(fs.readFileSync(path.join(srcDir, f), 'utf8'), ctx);
+				push(`${t.skills}/${name}/${f}`, f === 'SKILL.md' ? banner(body) : body);
+			}
+			for (const extra of manifest.files[name] ?? []) {
+				const [kind, key] = extra.split(':');
+				if (kind === 'doc') push(`${t.skills}/${name}/${DOC_FILES[key]}`, fs.readFileSync(docSource(cfg, root, key), 'utf8'));
+				else if (kind === 'shared') push(`${t.skills}/${name}/${key}.md`, render(fs.readFileSync(path.join(HOME, 'core', 'shared', `${key}.md`), 'utf8'), ctx));
+				else if (kind === 'tracker') push(`${t.skills}/${name}/tracker.md`, render(fs.readFileSync(path.join(HOME, 'adapters', 'tracker', `${cfg.tracker.type}.md`), 'utf8'), ctx));
+				else if (kind === 'vcs') push(`${t.skills}/${name}/vcs.md`, render(fs.readFileSync(path.join(HOME, 'adapters', 'vcs', `${cfg.vcs.type}.md`), 'utf8'), ctx));
+			}
+		}
+		if (t.agents)
+			for (const a of manifest.agents) push(`${t.agents}/${a}.md`, banner(render(fs.readFileSync(path.join(HOME, 'core', 'agents', `${a}.md`), 'utf8'), ctx)));
+	}
+	return { cfg, out };
+}
+
+// ---------- commands ----------
+function cmdUpdate(args) {
+	const root = projectRoot(args.project ?? process.cwd());
+	const { cfg, out } = plan(root);
+	const mf = path.join(root, '.swf', 'manifest.json');
+	const manifest = exists(mf) ? readJson(mf) : { files: {} };
+	const next = { swf: VERSION, generated: new Date().toISOString(), files: {} };
+	let written = 0, kept = 0, same = 0;
+	for (const { rel, content } of out) {
+		const abs = path.join(root, rel);
+		const h = sha(content);
+		next.files[rel] = h;
+		if (exists(abs)) {
+			const cur = sha(fs.readFileSync(abs, 'utf8'));
+			if (cur === h) { same++; continue; }
+			const ours = manifest.files[rel] === cur;
+			if (!ours && !args.force) {
+				console.log(`  keep   ${rel}  (changed by hand or not generated by swf; --force to overwrite)`);
+				next.files[rel] = manifest.files[rel] ?? cur;
+				kept++;
+				continue;
+			}
+		}
+		if (!args['dry-run']) write(abs, content);
+		console.log(`  write  ${rel}`);
+		written++;
+	}
+	// files we generated before but no longer generate
+	for (const rel of Object.keys(manifest.files)) {
+		if (next.files[rel] || !exists(path.join(root, rel))) continue;
+		const cur = sha(fs.readFileSync(path.join(root, rel), 'utf8'));
+		if (cur === manifest.files[rel] && !args['dry-run']) { fs.rmSync(path.join(root, rel)); console.log(`  remove ${rel}`); }
+	}
+	if (!args['dry-run']) {
+		write(mf, JSON.stringify(next, null, '\t') + '\n');
+		if (cfg.git?.excludeFiles !== false) addExcludes(root, out.map((o) => o.rel));
+		register(root, cfg);
+	}
+	console.log(`swf ${VERSION}: ${written} written, ${same} unchanged, ${kept} kept${args['dry-run'] ? ' (dry run)' : ''}`);
+}
+
+// Remembers the project for `swf dashboard` (~/.swf/projects.json). Paths are resolved from the main checkout.
+function register(root, cfg) {
+	const gd = gitCommonDir(root);
+	const main = gd && path.basename(gd) === '.git' ? path.dirname(gd) : root;
+	const resolve = (p) => (p ? path.resolve(main, expand(p.replaceAll('{repo}', path.basename(main)))) : null);
+	try {
+		registerProject({ root: main, name: cfg.name ?? path.basename(main), tracker: cfg.tracker.type, notes: resolve(cfg.paths?.notes ?? '.swf/notes'), worktrees: resolve(cfg.paths?.worktrees) });
+	} catch (e) {
+		console.log(`  (dashboard registry not updated: ${e.message})`);
+	}
+}
+
+function addExcludes(root, rels) {
+	const gd = gitCommonDir(root);
+	if (!gd) return;
+	const f = path.join(gd, 'info', 'exclude');
+	const cur = exists(f) ? fs.readFileSync(f, 'utf8') : '';
+	const dirs = new Set(['/.swf/']);
+	for (const r of rels) {
+		const p = r.split('/'); // .claude/skills/<name>/f  |  .agents/skills/<name>/f  |  .claude/agents/<file>
+		dirs.add(p[1] === 'skills' ? `/${p.slice(0, 3).join('/')}/` : `/${r}`);
+	}
+	const missing = [...dirs].filter((d) => !cur.split(/\r?\n/).includes(d));
+	if (!missing.length) return;
+	write(f, cur + (cur.endsWith('\n') || !cur ? '' : '\n') + '# software-factory (local, not committed)\n' + missing.join('\n') + '\n');
+	console.log(`  exclude ${missing.length} path(s) in .git/info/exclude`);
+}
+
+function cmdInstallGlobal() {
+	const ctx = { swfHome: HOME.split(path.sep).join('/'), swfBin: BIN.split(path.sep).join('/'), swfVersion: VERSION, trackers: TRACKERS(), vcses: VCSES(), agentList: Object.keys(TARGETS) };
+	const skills = fs.readdirSync(path.join(HOME, 'core', 'setup'));
+	for (const { dir, always, parent } of GLOBAL_SKILL_DIRS) {
+		if (!always && !exists(expand(parent))) continue;
+		for (const skill of skills) {
+			const src = path.join(HOME, 'core', 'setup', skill);
+			const dest = path.join(expand(dir), skill);
+			for (const f of fs.readdirSync(src)) write(path.join(dest, f), render(fs.readFileSync(path.join(src, f), 'utf8'), ctx));
+			console.log(`  installed ${skill} → ${dest}`);
+		}
+	}
+	console.log('In any project: run the swf-setup skill (/swf-setup in Claude Code; "set up software-factory" in other agents).');
+}
+
+// Copies git-ignored files that match config.copyIgnored from the main checkout into a worktree.
+// Files are copied byte-for-byte and never printed: they usually hold secrets.
+function cmdCopyIgnored(args) {
+	const worktree = path.resolve(args._[0] ?? die('usage: swf copy-ignored <worktree> [--from <main-checkout>]'));
+	const main = args.from ? path.resolve(args.from) : path.dirname(gitCommonDir(worktree) ?? die(`${worktree} is not a git worktree`));
+	const { cfg } = loadConfig(main);
+	const patterns = (cfg.copyIgnored ?? []).map(globToRegex);
+	if (!patterns.length) return console.log('copyIgnored is empty — nothing to copy');
+	// Local files that git doesn't carry into a new worktree: ignored ones (.env, appsettings.Development.json in .gitignore)
+	// and untracked ones that aren't in .gitignore at all.
+	const ls = (extra) => execFileSync('git', ['-C', main, 'ls-files', '--others', '--exclude-standard', ...extra, '-z'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
+	const ignored = [...new Set([...ls(['--ignored']), ...ls([])])]
+		.filter((f) => f && !/(^|\/)(node_modules|bin|obj|dist|\.git)\//.test(f) && !f.startsWith('.swf/'));
+	let n = 0, matched = 0;
+	for (const rel of ignored) {
+		if (!patterns.some((re) => re.test(rel))) continue;
+		matched++;
+		const dest = path.join(worktree, rel);
+		if (exists(dest) && !args.force) { console.log(`  exists ${rel} (kept; --force to overwrite)`); continue; }
+		fs.mkdirSync(path.dirname(dest), { recursive: true });
+		fs.copyFileSync(path.join(main, rel), dest);
+		console.log(`  copied ${rel}`);
+		n++;
+	}
+	console.log(`${n} file(s) copied into ${worktree}`);
+	if (!matched) console.log(`nothing matched ${cfg.copyIgnored.join(', ')} — check the patterns in .swf/config.json`);
+}
+function globToRegex(g) {
+	let re = '';
+	for (let i = 0; i < g.length; i++) {
+		const c = g[i];
+		if (c === '*' && g[i + 1] === '*') { re += g[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += g[i + 2] === '/' ? 2 : 1; }
+		else if (c === '*') re += '[^/]*';
+		else if (c === '?') re += '[^/]';
+		else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+	}
+	return new RegExp(`^${re}$`, 'i');
+}
+
+function cmdDoctor(args) {
+	const root = projectRoot(args.project ?? process.cwd());
+	const { cfg, out } = plan(root);
+	console.log(`swf ${VERSION} at ${HOME}\nproject ${root}\ntracker ${cfg.tracker.type}, vcs ${cfg.vcs.type}, agents ${(cfg.agents ?? ['claude']).join(', ')}`);
+	for (const [k] of Object.entries(DOC_FILES)) console.log(`doc ${k}: ${path.relative(root, docSource(cfg, root, k)) || docSource(cfg, root, k)}`);
+	for (const f of ['CLAUDE.md', 'AGENTS.md', 'CLAUDE.local.md']) {
+		const p = path.join(root, f);
+		if (!exists(p)) continue;
+		const lines = fs.readFileSync(p, 'utf8').split('\n').length;
+		console.log(`${f}: ${lines} lines${lines > 300 ? '  ⚠ loaded on every turn — over ~300 lines costs usage all the time; move rarely needed sections into docs/ and link them' : ''}`);
+	}
+	console.log(`${out.length} file(s) would be generated:`);
+	for (const o of out) console.log(`  ${o.rel}`);
+}
+
+
+// ---------- init ----------
+// A starter config; the swf-setup skill fills in the rest by reading the repository and asking.
+function cmdInit(args) {
+	const root = projectRoot(args.project ?? process.cwd());
+	const f = path.join(root, '.swf', 'config.json');
+	if (exists(f) && !args.force) die(`${f} exists (--force to overwrite)`);
+	const tracker = typeof args.tracker === 'string' ? args.tracker : 'markdown';
+	const vcs = typeof args.vcs === 'string' ? args.vcs : tryGit(root, ['remote', 'get-url', 'origin'])?.match(/github\.com/) ? 'github' : tryGit(root, ['remote', 'get-url', 'origin'])?.match(/dev\.azure\.com|visualstudio\.com/) ? 'azure' : tryGit(root, ['remote', 'get-url', 'origin'])?.match(/gitlab/) ? 'gitlab' : 'local';
+	if (!TRACKERS().includes(tracker)) die(`--tracker: one of ${TRACKERS().join(', ')}`);
+	if (!VCSES().includes(vcs)) die(`--vcs: one of ${VCSES().join(', ')}`);
+	const agents = typeof args.agents === 'string' ? args.agents.split(',').map((a) => a.trim()) : ['claude'];
+	for (const a of agents) if (!TARGETS[a]) die(`--agents: ${a}? one of ${Object.keys(TARGETS).join(', ')}`);
+	const base = typeof args.base === 'string' ? args.base : (tryGit(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']) ?? 'origin/main').replace(/^origin\//, '');
+	const cfg = { name: path.basename(root), agents, tracker: { type: tracker }, vcs: { type: vcs }, git: { base }, pr: { defaultTarget: base } };
+	write(f, JSON.stringify(cfg, null, '\t') + '\n');
+	console.log(`wrote ${path.relative(process.cwd(), f) || f} — tracker ${tracker}, vcs ${vcs}, agents ${agents.join(', ')}, base ${base}. Next: fill checks and scope (docs/config.md), then \`swf update\`.`);
+}
+
+// ---------- notes ----------
+// Header fields of a task note, changed by a script instead of by hand: a multi run marks each item here, so the
+// item notes don't stay at "planning" while plan.md says done.
+function notesDir(args) {
+	const root = projectRoot(args.project ?? process.cwd());
+	const gd = gitCommonDir(root);
+	const main = gd && path.basename(gd) === '.git' ? path.dirname(gd) : root;
+	const { cfg } = loadConfig(main);
+	return { main, dir: path.resolve(main, expand((cfg.paths?.notes ?? '.swf/notes').replaceAll('{repo}', path.basename(main)))) };
+}
+function cmdNote(args) {
+	const id = args._[0] ?? die('usage: swf note <id> [--status planning|in-progress|waiting|blocked|review|done] [--step "4 — build"] [--pr <url>]');
+	if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) die(`invalid id "${id}"`);
+	const { dir } = notesDir(args);
+	// some notes carry a slug: <id>-<slug>.md
+	const slugged = exists(dir) ? fs.readdirSync(dir).filter((f) => f.startsWith(`${id}-`) && f.endsWith('.md') && !/\.(brief|check|review-[\w-]+)\.md$/.test(f)) : [];
+	const file = exists(path.join(dir, `${id}.md`)) ? path.join(dir, `${id}.md`) : slugged.length === 1 ? path.join(dir, slugged[0]) : null;
+	if (!file) die(slugged.length > 1 ? `several notes for ${id}: ${slugged.join(', ')}` : `no note ${path.join(dir, `${id}.md`)}`);
+	if (args.status && !STATUSES.includes(args.status)) die(`status: ${STATUSES.join(' | ')}`);
+	if (args.pr && !/^https?:\/\/\S+$/.test(args.pr)) die('--pr: a PR url');
+	if (!args.status && !args.step && !args.pr) { const n = parseNote(fs.readFileSync(file, 'utf8')); return console.log(`${id}: ${n.status}, step ${n.step || '—'} ${n.stepName}`.trim()); }
+	setNoteFields(file, { status: args.status, step: args.step ?? (args.status === 'done' ? 'done' : undefined), lock: FREEING.includes(args.status) ? 'free' : undefined, pr: args.pr });
+	console.log(`${id}: ${args.status ?? ''}${args.step ? ` step ${args.step}` : ''}${args.pr ? ` PR ${args.pr}` : ''}`.trim());
+}
+// Close notes whose branch is already merged into the base (the PR merged, the last step never ran).
+function cmdNotes(args) {
+	if (args._[0] !== 'sync') die('usage: swf notes sync [--dry-run]');
+	const { main, dir } = notesDir(args);
+	let n = 0;
+	for (const f of exists(dir) ? fs.readdirSync(dir) : []) {
+		if (!f.endsWith('.md') || /\.(brief|check|review-[\w-]+)\.md$/.test(f) || f === 'plan.md') continue;
+		const note = parseNote(fs.readFileSync(path.join(dir, f), 'utf8'));
+		if (!note.isNote || !isMerged(main, note)) continue;
+		n++;
+		console.log(`${args['dry-run'] ? 'would close' : 'closed'} ${f.slice(0, -3)} — ${note.branch} is merged`);
+		if (!args['dry-run']) setNoteFields(path.join(dir, f), { status: 'done', step: 'done', lock: 'free' });
+	}
+	if (!n) console.log('no open notes with merged branches');
+}
+
+// ---------- main ----------
+const VALUE_FLAGS = ['tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
+// ---------- project map ----------
+// Written by the swf-map skill into <main>/.swf/map (local, git-excluded with .swf/); the CLI only says
+// what is stale and records the commit the map describes.
+const tryGit = (dir, a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return null; } };
+function cmdMap(args) {
+	const { main } = notesDir(args);
+	const dir = path.join(main, '.swf', 'map');
+	const mf = path.join(dir, 'map.json');
+	const action = args._[0] ?? 'status';
+	const matches = (f, globs) => globs.some((g) => globToRegex(g).test(f));
+	if (action === 'stamp') {
+		if (!exists(mf) || !exists(path.join(dir, 'overview.md'))) die('write .swf/map/map.json and overview.md first (swf-map skill)');
+		const m = readJson(mf);
+		if (!Array.isArray(m.modules) || !m.modules.length) die('map.json needs "modules": [{ "name", "paths": [globs] }]');
+		const missing = m.modules.filter((x) => !exists(path.join(dir, 'modules', `${x.name}.md`))).map((x) => x.name);
+		if (missing.length) die(`missing module cards: ${missing.map((n) => `modules/${n}.md`).join(', ')}`);
+		const files = (tryGit(main, ['ls-files']) ?? '').split('\n').filter(Boolean);
+		const outside = files.filter((f) => !matches(f, m.modules.flatMap((x) => x.paths ?? [])) && !matches(f, m.ignore ?? []));
+		m.commit = tryGit(main, ['rev-parse', 'HEAD']) ?? die('not a git repository');
+		m.at = new Date().toISOString();
+		write(mf, JSON.stringify(m, null, '\t') + '\n');
+		console.log(`map stamped at ${m.commit.slice(0, 8)} — ${m.modules.length} modules${outside.length ? `; ${outside.length} tracked file(s) in no module (add them, or to "ignore"): ${outside.slice(0, 5).join(', ')}${outside.length > 5 ? ', …' : ''}` : ''}`);
+		return;
+	}
+	if (action !== 'status') die(`unknown map action "${action}" (status | stamp)`);
+	if (!exists(mf) || !exists(path.join(dir, 'overview.md'))) return console.log(`missing — run the swf-map skill (map folder: ${dir})`);
+	const m = readJson(mf);
+	if (!m.commit) return console.log('missing — map.json has no commit; finish the swf-map skill with `swf map stamp`');
+	if (tryGit(main, ['cat-file', '-e', `${m.commit}^{commit}`]) === null) return console.log(`stale: all — the map's commit ${m.commit.slice(0, 8)} is gone (${dir})`);
+	const changed = (tryGit(main, ['diff', '--name-only', m.commit, 'HEAD']) ?? '').split('\n').filter(Boolean).filter((f) => !matches(f, m.ignore ?? []));
+	if (!changed.length) return console.log(`fresh — ${m.modules.length} modules at ${m.commit.slice(0, 8)} (${dir})`);
+	const hit = new Set();
+	let outside = 0;
+	for (const f of changed) {
+		const mods = m.modules.filter((x) => matches(f, x.paths ?? []));
+		if (!mods.length) outside++;
+		mods.forEach((x) => hit.add(x.name));
+	}
+	console.log(`stale: ${[...hit].join(', ') || 'no module'}; ${outside} file(s) outside modules; ${changed.length} file(s) changed since ${m.commit.slice(0, 8)} (${dir})`);
+}
+
+// ---------- check ----------
+// Runs the project's check commands so the agent reads a verdict, not the output. The result is cached by the exact
+// code it ran against (HEAD + uncommitted changes + untracked files): a second run with no change answers at once.
+function fingerprint(dir) {
+	const head = tryGit(dir, ['rev-parse', 'HEAD']) ?? 'none';
+	const diff = tryGit(dir, ['diff', 'HEAD']) ?? '';
+	const untracked = (tryGit(dir, ['ls-files', '--others', '--exclude-standard']) ?? '').split('\n').filter(Boolean).sort();
+	const blobs = untracked.map((f) => { try { return f + sha(fs.readFileSync(path.join(dir, f))); } catch { return f; } });
+	return sha([head, diff, ...blobs].join('\n'));
+}
+// configs often end a command with `2>&1 | tail -n 30` to keep the chat short; here that pipe would hide a
+// failing exit code, and the trimming is done below anyway.
+const isRunnable = (c) => typeof c === 'string' && c.trim() !== '' && !/<[A-Za-z][^>]*>/.test(c) && !/\(\w[^()|&;]*\s[^()|&;]*\)\s*$/.test(c);
+const bareCommand = (c) => c.replace(/(\s*2>&1)?(\s*\|\s*(tail|head)\b[^|]*)+\s*$/, '').trim();
+function cmdCheck(args) {
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main); // the main checkout's config: a branch can't change what it is judged by
+	const id = args._[0];
+	if (id && !/^[A-Za-z0-9][\w.-]*$/.test(id)) die(`invalid id "${id}"`);
+	let dir = args.path ? path.resolve(expand(args.path)) : null;
+	if (!dir && id && exists(path.join(notes, `${id}.md`))) {
+		const wt = parseNote(fs.readFileSync(path.join(notes, `${id}.md`), 'utf8')).worktree;
+		if (wt && !/^(-|none|—)$/.test(wt)) dir = path.resolve(main, expand(wt));
+	}
+	dir ??= projectRoot(process.cwd());
+	if (!exists(dir)) die(`folder ${dir} does not exist`);
+	const only = typeof args.only === 'string' ? args.only.split(',').map((x) => x.trim()) : null;
+	// checks.commands.<k> wins; checks.<k> is used only when it is a real command, not a description with placeholders
+	const commandOf = (k) => cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
+	const described = ['format', 'build', 'test'].filter((k) => cfg.checks?.[k] && !commandOf(k));
+	const steps = ['format', 'build', 'test'].filter((k) => commandOf(k) && (!only || only.includes(k)));
+	if (!steps.length) {
+		console.log(`no runnable checks — ${described.length ? `checks.${described.join(' / ')} describe what to run (placeholders); run them by hand as the skill says, or add real commands under checks.commands` : 'no checks configured (checks.build / test / format)'} in .swf/config.json`);
+		process.exitCode = 2;
+		return;
+	}
+	const report = id ? path.join(notes, `${id}.check.md`) : null;
+	const fp = fingerprint(dir);
+	const key = `${steps.join(',')}@${fp}`;
+	if (report && exists(report) && !args.force) {
+		const prev = fs.readFileSync(report, 'utf8');
+		if (prev.includes(`Key: ${key}`) && /^PASS/m.test(prev)) {
+			console.log(`${prev.match(/^PASS[^\n]*/m)[0]} — cached: no code change since ${prev.match(/^At: (.*)$/m)?.[1] ?? 'the last run'} (--force to re-run)`);
+			return;
+		}
+	}
+	const lines = [];
+	let pass = true;
+	const t0 = Date.now();
+	for (const k of steps) {
+		if (!pass && !args.all) { lines.push(`skip ${k}`); continue; }
+		const cmd = bareCommand(commandOf(k));
+		const t = Date.now();
+		const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: (cfg.checks.timeoutMinutes ?? 20) * 60e3, maxBuffer: 64 << 20 });
+		const secs = Math.round((Date.now() - t) / 1000);
+		if (r.status === 0) { lines.push(`ok   ${k} (${secs}s)`); continue; }
+		pass = false;
+		const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n');
+		// errors first: the lines that name an error, then the tail for context
+		const errs = out.filter((l) => /error|fail|✗|✖|×|assert/i.test(l)).slice(0, 25);
+		lines.push(`FAIL ${k} (${r.error ? r.error.code ?? r.error.message : `exit ${r.status}`}, ${secs}s) — \`${cmd}\``, '```', ...(errs.length ? [...errs, '…'] : []), ...out.slice(-25), '```');
+	}
+	const summary = `${pass ? 'PASS' : 'FAIL'} — ${steps.join(', ')} in ${Math.round((Date.now() - t0) / 1000)}s${described.length ? `; not run (described, not commands): ${described.join(', ')}` : ''}`;
+	const text = `${summary}\n${lines.join('\n')}`;
+	if (report) {
+		const z = (n) => String(n).padStart(2, '0'); const d = new Date();
+		write(report, `# Check ${id}\n${summary}\nAt: ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}   Folder: ${dir}\nKey: ${key}\n\n${lines.join('\n')}\n`);
+	}
+	console.log(text);
+	if (!pass) process.exitCode = 1;
+}
+
+// ---------- today ----------
+function cmdToday(args) {
+	const date = typeof args.date === 'string' ? args.date : undefined;
+	const only = args.project ? notesDir(args).main : undefined;
+	console.log(buildToday({ date, project: only }));
+}
+
+// ---------- browser sign-in ----------
+// Where the visual check keeps the app's saved sign-in (cookies + localStorage, written by Playwright MCP's
+// browser_storage_state). Outside every repository, readable by the user only.
+function cmdBrowserAuth(args) {
+	const { main } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const dir = path.join(STATE_DIR, 'auth');
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	try { fs.chmodSync(dir, 0o700); } catch {}
+	const file = path.join(dir, `${(cfg.name ?? path.basename(main)).replace(/[^\w.-]+/g, '_')}.json`);
+	if (args.clear) { fs.rmSync(file, { force: true }); return console.log(`cleared ${file}`); }
+	console.log(`${file.split(path.sep).join('/')} — ${exists(file) ? `saved ${new Date(fs.statSync(file).mtimeMs).toISOString().slice(0, 16).replace('T', ' ')}` : 'none yet'}`);
+}
+
+function parseArgs(argv) {
+	const args = { _: [] };
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i];
+		if (a.startsWith('--')) {
+			const [k, v] = a.slice(2).split('=');
+			args[k] = v ?? (argv[i + 1] && !argv[i + 1].startsWith('--') && VALUE_FLAGS.includes(k) ? argv[++i] : true);
+		} else args._.push(a);
+	}
+	return args;
+}
+const [cmd, ...rest] = process.argv.slice(2);
+const args = parseArgs(rest);
+try {
+	switch (cmd) {
+		case 'update': cmdUpdate(args); break;
+		case 'install-global': cmdInstallGlobal(); break;
+		case 'copy-ignored': cmdCopyIgnored(args); break;
+		case 'doctor': cmdDoctor(args); break;
+		case 'note': cmdNote(args); break;
+		case 'notes': cmdNotes(args); break;
+		case 'map': cmdMap(args); break;
+		case 'check': cmdCheck(args); break;
+		case 'today': cmdToday(args); break;
+		case 'browser-auth': cmdBrowserAuth(args); break;
+		case 'init': cmdInit(args); break;
+		case 'dashboard':
+			if (args.ensure) await ensureDashboard({ port: Number(args.port) || PORT, open: !!args.open, bin: BIN });
+			else startDashboard({ port: Number(args.port) || PORT, open: !!args.open, htmlFile: path.join(HOME, 'dashboard', 'index.html') });
+			break;
+		case 'version': case '--version': console.log(VERSION); break;
+		default:
+			console.log(`software-factory ${VERSION} — usage: swf <command>
+  install-global                 install the swf-setup skill for every agent found on this machine
+  init [--tracker github|jira|azure|markdown] [--vcs github|azure|gitlab|local] [--agents claude,codex,…] [--base main]
+                                 write a starter .swf/config.json (the swf-setup skill does this interactively)
+  update [--project dir] [--force] [--dry-run]   (re)generate skills and agents from .swf/config.json
+  doctor [--project dir]         show the resolved config and the files that would be generated
+  copy-ignored <worktree> [--from main] [--force]  copy local (ignored/untracked) files matching config.copyIgnored into a worktree; contents never printed
+  check [<id>] [--path dir] [--only build,test,format] [--force] [--all]
+                                 run the project's checks; prints PASS or only the failing lines; cached per code state
+  map [status|stamp]             project map freshness (.swf/map, written by the swf-map skill)
+  note <id> [--status s] [--step "4 — build"] [--pr url]  show or set a task note's header (Updated is set for you)
+  notes sync [--dry-run]         close notes whose branch or PR is already merged
+  today [--date YYYY-MM-DD] [--project dir]  the day's summary for a standup across projects
+  browser-auth [--clear]         path of the saved app sign-in for the visual check (outside the repo)
+  dashboard [--port ${PORT}] [--open] [--ensure]  local board of task notes from every project`);
+	}
+} catch (e) {
+	die(e.message);
+}

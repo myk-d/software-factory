@@ -1,0 +1,75 @@
+---
+name: swf-run
+description: Autonomous run — take the listed {{tracker.label}} work items one by one through /task without waiting for me between steps{{#vcs.pr}}, ending each in a draft PR{{/vcs.pr}}{{^vcs.pr}}, ending each in a local commit for me to review{{/vcs.pr}}; risky or unclear items are parked for me. Invoke only by name (/swf-run).
+argument-hint: <id> [<id> ...] [--max <n>]
+disable-model-invocation: true
+---
+
+Autonomous run for: **$ARGUMENTS**
+
+**Language:** replies and the run report in {{language.replies}}; notes, commits{{#vcs.pr}}, PR text{{/vcs.pr}} in {{language.content}}. CLAUDE.md, CLAUDE.local.md, AGENTS.md and memory rules override anything here.
+
+You work **without asking me** between steps. I read the result afterwards on the dashboard and in the run report.
+Everything not overridden below follows the `/task` skill (`../task/SKILL.md`, single mode) and [protocol.md](protocol.md): scope, tests, workspace rules, notes, checkpoints.
+{{#dashboard.autoOpen}}
+First run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.port}}` (ignore its output and any failure).
+{{/dashboard.autoOpen}}
+## Limits
+
+- At most **{{auto.maxItems}}** items per run (`--max <n>` lowers it, never raises it above {{auto.maxItems}} without my explicit number). Extra IDs → list them in the report as "not started".
+- One item at a time, in the given order (dependency order if one item obviously needs another). No parallel agents.
+- **Never:** merge, push to `{{git.base}}`{{#vcs.pr}} or any shared branch{{/vcs.pr}}, deploy, start/stop the app, touch git-ignored config or secrets (only `copy-ignored`), write to shared environments or real data, change {{tracker.label}} items beyond what [tracker.md](tracker.md) allows, install anything system-wide, rewrite history.
+- A step needs any of those, or my credentials / sign-in / a decision → park the item (below), move on.
+
+## Per item
+
+Note header: `Run: auto`. Lock as usual; `Agent: <tool> (auto)`.
+
+### 1. Context — as `/task` step 1
+
+### 2. Gate instead of waiting for my plan confirmation
+
+Write the plan into the note (same content as `/task` step 2), then decide **go** or **park**. Park when any is true:
+
+- AC missing, vague or contradictory; open questions only I (or the team) can answer;
+- an out-of-scope dependency or predecessor isn't done / its contract isn't defined;
+- it touches any of:
+{{#each auto.risky}}  - {{.}}
+{{/each}}- it's big: more than ~{{auto.maxFiles}} files or one item really holding several features;
+{{#each auto.parkAlso}}- {{.}};
+{{/each}}- you aren't confident you can verify it with build + tests alone.
+
+**Park** = note `Status: waiting`, `Next: WAITING: <the exact question or reason>`, `Lock: free`{{#tracker.sync}}, tracker sync for `WAITING:` (the question as a comment){{/tracker.sync}}. Nothing is created. Next item.
+**Go** = log `auto: plan accepted (gate passed)`{{#tracker.sync}}, tracker sync for a confirmed plan (status, assignee, branch){{/tracker.sync}}, continue.
+
+### 3–5. Start, implement, tests — as `/task` steps 3–5
+
+### 6. Verify — gates, no exceptions
+
+- `node {{swfBin}} check <id>` (plus any check it reports as not runnable, by hand) and the extra checks from `/task` step 6 must be green. Red → fix and re-run, at most **{{auto.fixAttempts}}** attempts; still red → park with the failing check named (keep the work, don't revert).
+- Scope check (`git diff --stat`): nothing outside the editable scope. Otherwise park.
+- **Code review:** {{#subagents}}`swf-reviewer-code` agent, background, identifiers only in the prompt (as `/task-review` does){{/subagents}}{{^subagents}}review your own diff against [review-checklist.md](review-checklist.md) as a strict reviewer, in a separate pass{{/subagents}}. Blocker/Major → one fix round, re-run tests and the review; still Blocker/Major → park with the findings.
+- **Not run in autonomous mode — record it, never fake it:** the visual check in the browser (needs the app running). Write under Verification: `not verified — needs /task-continue <id> with the app running`.
+
+### 7. Finish
+{{#vcs.pr}}
+- Commit on the item branch in logical commits ({{git.commit}}) — no asking in this mode.
+- `git push -u {{git.remote}} <branch>` and open a **draft** PR following the `/pr` skill (`../pr/SKILL.md`) steps 1–4 with these differences: don't ask, target = `{{pr.defaultTarget}}` unless the item clearly stacks on another branch from this run, always `--draft`, no reviewers. The description says which checks ran and lists what's **not verified** (visual / manual) as unticked items.{{#tracker.sync}} Tracker sync for a created PR.{{/tracker.sync}}
+- Behind the target with conflicts → don't resolve them blindly: push the branch, skip the PR, park with the conflicting files.
+{{/vcs.pr}}{{^vcs.pr}}
+- Commit locally on `{{git.base}}` ([vcs.md](vcs.md)) in logical commits ({{git.commit}}) — no asking in this mode, **no push**. One item's commits only; the next item starts from a clean tree.
+- Note `Status: waiting`, `Next: WAITING: review the local commits <hashes>`.
+{{/vcs.pr}}- Note: Verification filled, `Lock: free`{{#vcs.pr}}, `node {{swfBin}} note <id> --status review --pr <PR link>` (the PR waits for me){{/vcs.pr}}.
+
+## Run report
+
+Write `<notes>/runs/<YYYY-MM-DD-HHmm>.md` and show it to me (≤ 25 lines):
+
+- per item: `<id> — <title>`: {{#vcs.pr}}draft PR link{{/vcs.pr}}{{^vcs.pr}}commit hashes{{/vcs.pr}} / parked: reason / not started; tests; review result; what's not verified;
+- what I should do next, in order (answer parked questions, check UI with `/task-continue <id>`{{#vcs.pr}}, read and publish drafts — merging stays yours{{/vcs.pr}}).
+{{#announce.enabled}}
+Then, per draft PR, the team announcement **alone in its own code block**, exactly as in the `/pr` skill section 5 — for me to copy when I publish the PR.
+{{/announce.enabled}}
+## Usage limit
+
+If you notice the session is close to its usage limit, finish the current checkpoint, write the report with what's done, and stop. A run cut off mid-item continues with `/task-continue <id>` (the note says `Run: auto`; continue in the same autonomous mode only if I say so).
