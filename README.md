@@ -34,6 +34,7 @@ node ~/software-factory/bin/swf.mjs install-global
 | `/task <id> <id> …` | several items: an analyst maps dependencies, items run in waves, one implementer agent each (Claude Code); other agents run them one by one |
 | `/task-continue <id>` | resume from the note in any agent — after a usage limit, a crash or the next morning |
 | `/task-review [--only code,security,ui,design]` | independent review in clean-context agents; code review by default |
+| `/task-questions <id> …` | requirements review of a task, story or epic against the spec documents and today's code → questions for business analysts (blocking / to clarify / assumptions), ready to paste or post |
 | `/pr` | checks, push, PR in GitHub / Azure Repos / GitLab, item linked, note moves to *review*; optional team announcement |
 | `/pr-comments` | triage reviewer comments, apply the agreed fixes with tests, draft replies, post after your yes |
 | `/swf-run <id> …` | unattended run of up to 3 items: risky or unclear items are parked with a question for you; the rest end in **draft** PRs |

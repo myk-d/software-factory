@@ -1,11 +1,42 @@
 {
 	"name": "shop-api",
-	"agents": ["claude", "cursor"],
-	"tracker": { "type": "jira", "site": "https://acme.atlassian.net", "project": "SHOP", "acField": "Acceptance Criteria" },
-	"vcs": { "type": "github", "repo": "acme/shop-api", "itemLink": "Jira: <ref>" },
-	"git": { "base": "develop", "branch": "feature/{id}-{short-kebab-description}" },
-	"pr": { "title": "{id} {Short description}", "defaultTarget": "develop", "template": ".github/pull_request_template.md" },
-	"knowledge": { "docs": ["docs/specs", "docs/architecture"] },
-	"checks": { "build": "dotnet build Shop.sln -v q -nologo", "test": "dotnet test Shop.sln --no-build -v q", "format": "dotnet format Shop.sln --verify-no-changes" },
-	"copyIgnored": ["**/appsettings.Development.json"]
+	"agents": [
+		"claude",
+		"cursor"
+	],
+	"tracker": {
+		"type": "jira",
+		"site": "https://acme.atlassian.net",
+		"project": "SHOP",
+		"acField": "Acceptance Criteria"
+	},
+	"vcs": {
+		"type": "github",
+		"repo": "acme/shop-api",
+		"itemLink": "Jira: <ref>"
+	},
+	"git": {
+		"base": "develop",
+		"branch": "feature/{id}-{short-kebab-description}"
+	},
+	"pr": {
+		"title": "{id} {Short description}",
+		"defaultTarget": "develop",
+		"template": ".github/pull_request_template.md"
+	},
+	"knowledge": {
+		"docs": [
+			"_bmad-output",
+			"docs/specs"
+		],
+		"bmad": true
+	},
+	"checks": {
+		"build": "dotnet build Shop.sln -v q -nologo",
+		"test": "dotnet test Shop.sln --no-build -v q",
+		"format": "dotnet format Shop.sln --verify-no-changes"
+	},
+	"copyIgnored": [
+		"**/appsettings.Development.json"
+	]
 }

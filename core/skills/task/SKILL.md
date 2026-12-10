@@ -60,7 +60,7 @@ Work only inside the item's worktree: absolute paths for every file op, `git -C 
 
 {{#subagents}}**Usage:** if this session runs on plain Opus, suggest once, in one line, `/model opusplan` (Opus plans, Sonnet implements). Don't repeat it.
 
-{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
+{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. AC vague, contradictory or in conflict with today's behavior → suggest `/task-questions <id>` (questions for the business analysts) before going on. If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
 
 ### 3. Worktree
 

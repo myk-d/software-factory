@@ -36,7 +36,7 @@ if (cfg.agents.some((a) => a !== 'claude') && !files.some((f) => f.endsWith(path
 if (cfg.agents.includes('claude') && !files.some((f) => f.endsWith(path.join('.claude', 'agents', 'swf-implementer.md')))) fail.push('claude subagents missing');
 if (cfg.vcs.type === 'local' && files.some((f) => /[/\\]pr[/\\]SKILL\.md$/.test(f))) fail.push('pr skill generated without a code host');
 const task = fs.readFileSync(files.find((f) => /task[/\\]SKILL\.md$/.test(f)), 'utf8');
-if (/BMAD|Almanac|Focus|factory\.mjs/.test(files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'))) fail.push('private names leaked into generated files');
+if (/Almanac|Focus|factory\.mjs/.test(files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'))) fail.push('private names leaked into generated files');
 if (!task.includes('swf.mjs check')) fail.push('task skill without swf check');
 if (fail.length) { console.error(`${example}:\n` + fail.join('\n')); failed = true; }
 else console.log(`ok ${example} — ${files.length} files`);

@@ -1,5 +1,8 @@
 ## Project knowledge — read only what the item needs, never edit
-{{#knowledge.docs}}
+{{#knowledge.bmad}}
+**This project plans with BMAD.** Its artifacts (PRD, architecture, epics, story files) are the spec documents below; they are written by the team with BMAD and are **read-only** here:
+never edit, move or regenerate anything in them or in `_bmad/` / `.bmad-*`, never run BMAD workflows or agents, and don't load BMAD skills or commands for implementation work.
+{{/knowledge.bmad}}{{#knowledge.docs}}
 **Spec documents** (requirements, PRD, architecture, epics, story files) in {{knowledge.docs}} — **read-only** for software-factory: never edit, move or regenerate anything there.
 
 **The tracker is the source of truth.** Branches often carry outdated copies of these documents, so they are supporting context only. Priority:

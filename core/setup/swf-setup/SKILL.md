@@ -32,7 +32,8 @@ Goal: a correct `.swf/config.json` with as few questions as possible. Detect and
 | PR template | `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/*`, `.azuredevops/pull_request_template/*`, `.gitlab/merge_request_templates/*` | `pr.template` |
 | project docs | `CONTRIBUTING.md`, `docs/**/*review*`, `*naming*`, `*conventions*` | `docs.prChecklist`, `docs.naming` |
 | spec documents | folders with `prd*.md`, `architecture*`, `epics*`, `stories/`, `specs/`, `adr/` (names only) | `knowledge.docs` (read-only for agents) |
-| project skills | `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md` without the software-factory banner — frontmatter `name` + `description` only | `skills.map` |
+| BMAD | `_bmad/`, `.bmad-core/`, `.bmad-method/`, `_bmad-output/`, `bmad*` skills or commands | `knowledge.bmad: true` + its artifact folders in `knowledge.docs` — confirm in step 3 |
+| project skills | `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md` without the software-factory banner — frontmatter `name` + `description` only; skip BMAD's own skills (planning tools, not code skills) | `skills.map` |
 | agents in use | `.claude/` → claude; `AGENTS.md` / `.codex/` → codex; `GEMINI.md` / `.gemini/` → gemini; `.cursor/` → cursor; `.github/copilot-instructions.md` → copilot | `agents` |
 | old task skills | `.claude/skills/{task,task-continue,task-review,pr,pr-comments}` **without** the banner | migration (step 2) |
 
@@ -50,8 +51,9 @@ Use the question tool if there is one (≤ 4 questions per round, recommended op
 
 1. Tracker: confirm the guess; Jira → site (`https://<name>.atlassian.net`) and project key; Azure → org and project; markdown → folder (default `tasks`) and ID prefix. And: may the agent update item status (`tracker.sync`, default off — many teams move items themselves)?
 2. Agents used in this project (default: the ones detected, else Claude Code).
-3. Languages: replies to you, and content (notes, commits, PR text) — default English for both.
-4. Editable scope, if not obvious (default: the whole repository).
+3. Does the team plan with **BMAD**? (Ask even when nothing was detected — the artifacts may live elsewhere.) Yes → `knowledge.bmad: true` and where its artifacts are (`knowledge.docs`, e.g. `_bmad-output`, `docs`); agents then read them as context and never touch them.
+4. Languages: replies to you; content (notes, commits, PR text); team-facing text (announcements, questions for business analysts) — default English for all.
+5. Editable scope, if not obvious (default: the whole repository).
 
 Optional, only if the user mentions it: a team announcement after each PR (`announce`), reviewers by default (`review.default`), visual check URL (`visual.url`).
 

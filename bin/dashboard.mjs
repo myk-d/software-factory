@@ -30,7 +30,7 @@ export function registerProject(entry) {
 }
 
 // ---------- notes ----------
-const SIBLING = /\.(brief|check|review-[\w-]+)\.md$/;
+const SIBLING = /\.(brief|check|questions|review-[\w-]+)\.md$/;
 const field = (line, key) => line.match(new RegExp(`(?:^|\\s)${key}:\\s*(.+?)(?=\\s{2,}\\w[\\w ]*:|$)`))?.[1]?.trim();
 const parseTime = (s) => {
 	const m = s?.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);

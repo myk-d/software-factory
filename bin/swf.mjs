@@ -328,7 +328,7 @@ function cmdNote(args) {
 	if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) die(`invalid id "${id}"`);
 	const { dir } = notesDir(args);
 	// some notes carry a slug: <id>-<slug>.md
-	const slugged = exists(dir) ? fs.readdirSync(dir).filter((f) => f.startsWith(`${id}-`) && f.endsWith('.md') && !/\.(brief|check|review-[\w-]+)\.md$/.test(f)) : [];
+	const slugged = exists(dir) ? fs.readdirSync(dir).filter((f) => f.startsWith(`${id}-`) && f.endsWith('.md') && !/\.(brief|check|questions|review-[\w-]+)\.md$/.test(f)) : [];
 	const file = exists(path.join(dir, `${id}.md`)) ? path.join(dir, `${id}.md`) : slugged.length === 1 ? path.join(dir, slugged[0]) : null;
 	if (!file) die(slugged.length > 1 ? `several notes for ${id}: ${slugged.join(', ')}` : `no note ${path.join(dir, `${id}.md`)}`);
 	if (args.status && !STATUSES.includes(args.status)) die(`status: ${STATUSES.join(' | ')}`);
@@ -343,7 +343,7 @@ function cmdNotes(args) {
 	const { main, dir } = notesDir(args);
 	let n = 0;
 	for (const f of exists(dir) ? fs.readdirSync(dir) : []) {
-		if (!f.endsWith('.md') || /\.(brief|check|review-[\w-]+)\.md$/.test(f) || f === 'plan.md') continue;
+		if (!f.endsWith('.md') || /\.(brief|check|questions|review-[\w-]+)\.md$/.test(f) || f === 'plan.md') continue;
 		const note = parseNote(fs.readFileSync(path.join(dir, f), 'utf8'));
 		if (!note.isNote || !isMerged(main, note)) continue;
 		n++;

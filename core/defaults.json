@@ -20,7 +20,7 @@
 	"checks": { "build": "", "test": "", "format": "", "extra": [], "commands": {}, "timeoutMinutes": 20 },
 	"skills": { "map": [], "notes": [] },
 	"docs": {},
-	"knowledge": { "docs": [], "wiki": false },
+	"knowledge": { "docs": [], "bmad": false, "wiki": false },
 	"leftovers": ["console.log / print debugging", "debugger statements", "commented-out code", "our TODOs", "secrets", "local agent files (CLAUDE.local.md, .claude/settings.local.json, .swf/)"],
 	"pr": { "title": "{id}: {Short description}", "defaultTarget": "main", "template": "", "noAiMention": false },
 	"announce": { "enabled": false, "header": "New PR", "rules": [] },

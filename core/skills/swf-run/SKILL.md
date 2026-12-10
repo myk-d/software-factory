@@ -39,7 +39,7 @@ Write the plan into the note (same content as `/task` step 2), then decide **go*
 {{#each auto.parkAlso}}- {{.}};
 {{/each}}- you aren't confident you can verify it with build + tests alone.
 
-**Park** = note `Status: waiting`, `Next: WAITING: <the exact question or reason>`, `Lock: free`{{#tracker.sync}}, tracker sync for `WAITING:` (the question as a comment){{/tracker.sync}}. Nothing is created. Next item.
+**Park** = for unclear requirements first write `<notes>/<id>.questions.md` as the `task-questions` skill describes (Claude Code: the `swf-requirements-reviewer` agent); then note `Status: waiting`, `Next: WAITING: <the exact question or reason>`, `Lock: free`{{#tracker.sync}}, tracker sync for `WAITING:` (the question as a comment){{/tracker.sync}}. Nothing is created. Next item.
 **Go** = log `auto: plan accepted (gate passed)`{{#tracker.sync}}, tracker sync for a confirmed plan (status, assignee, branch){{/tracker.sync}}, continue.
 
 ### 3–5. Start, implement, tests — as `/task` steps 3–5

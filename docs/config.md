@@ -9,7 +9,7 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 |---|---|
 | `name` | shown on the dashboard and used for the saved browser sign-in file. Default: the folder name |
 | `agents[]` | coding agents to generate for: `claude` (skills in `.claude/skills` + subagents in `.claude/agents`), `codex`, `gemini`, `antigravity`, `cursor`, `copilot` (all of these read `.agents/skills`; no subagents, so multi-item work runs one item after another) |
-| `language.replies` / `.content` / `.announce` | language of replies to you / of notes, commits and PR text / of the team announcement |
+| `language.replies` / `.content` / `.announce` | language of replies to you / of notes, commits and PR text / of team-facing text (the PR announcement, questions for business analysts) |
 
 ## Tracker
 
@@ -23,6 +23,7 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 | Azure: `tracker.org`, `.project`, `.fields`, `.fieldNotes`, `.states.active` / `.done` | organization, project, fields worth reading, notes on how the team uses them, state names for `sync` |
 | markdown: `tracker.dir`, `.prefix` | folder of task files (`tasks`) and ID prefix (`T` → `T-12`) |
 | `knowledge.docs[]` | folders with spec documents (PRD, architecture, epics, story files) — read-only context, the tracker wins on conflicts |
+| `knowledge.bmad` | `true` when the team plans with BMAD: its artifacts (in `knowledge.docs`) are read as context, never edited, and BMAD workflows are never run |
 | `knowledge.wiki` | Azure DevOps: read linked wiki pages |
 
 ## Code host

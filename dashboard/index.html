@@ -340,8 +340,8 @@ async function refreshDrawer() {
 function fileLabel(t, f) {
 	if (f === t.file) return 'note'
 	if (f === 'plan.md') return 'plan (multi)'
-	const m = f.match(/\.(brief|check|review-([\w-]+))\.md$/)
-	return m ? (m[1] === 'brief' ? 'brief' : m[1] === 'check' ? 'checks' : `review: ${m[2]}`) : f
+	const m = f.match(/\.(brief|check|questions|review-([\w-]+))\.md$/)
+	return m ? (m[1] === 'brief' ? 'brief' : m[1] === 'check' ? 'checks' : m[1] === 'questions' ? 'BA questions' : `review: ${m[2]}`) : f
 }
 
 // The note's header lines go into a box, WAITING on top.

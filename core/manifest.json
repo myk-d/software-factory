@@ -1,13 +1,65 @@
 {
-	"skills": ["task", "task-continue", "task-review", "pr", "pr-comments", "swf-run", "swf-map"],
-	"needsPr": ["pr", "pr-comments"],
-	"agents": ["swf-analyst", "swf-implementer", "swf-visual-check", "swf-reviewer-code", "swf-reviewer-security", "swf-reviewer-ui", "swf-reviewer-design"],
+	"skills": [
+		"task",
+		"task-continue",
+		"task-review",
+		"task-questions",
+		"pr",
+		"pr-comments",
+		"swf-run",
+		"swf-map"
+	],
+	"needsPr": [
+		"pr",
+		"pr-comments"
+	],
+	"agents": [
+		"swf-analyst",
+		"swf-implementer",
+		"swf-visual-check",
+		"swf-reviewer-code",
+		"swf-reviewer-security",
+		"swf-reviewer-ui",
+		"swf-reviewer-design",
+		"swf-requirements-reviewer"
+	],
 	"files": {
-		"task": ["shared:protocol", "tracker:tracker", "vcs:vcs", "doc:tests", "doc:visualCheck", "doc:reviewChecklist"],
-		"task-continue": ["shared:protocol", "tracker:tracker"],
-		"task-review": ["tracker:tracker", "vcs:vcs"],
-		"pr": ["tracker:tracker", "vcs:vcs", "doc:prRules", "doc:tests"],
-		"pr-comments": ["tracker:tracker", "vcs:vcs", "doc:tests", "doc:visualCheck"],
-		"swf-run": ["shared:protocol", "tracker:tracker", "vcs:vcs", "doc:reviewChecklist"]
+		"task": [
+			"shared:protocol",
+			"tracker:tracker",
+			"vcs:vcs",
+			"doc:tests",
+			"doc:visualCheck",
+			"doc:reviewChecklist"
+		],
+		"task-continue": [
+			"shared:protocol",
+			"tracker:tracker"
+		],
+		"task-review": [
+			"tracker:tracker",
+			"vcs:vcs"
+		],
+		"pr": [
+			"tracker:tracker",
+			"vcs:vcs",
+			"doc:prRules",
+			"doc:tests"
+		],
+		"pr-comments": [
+			"tracker:tracker",
+			"vcs:vcs",
+			"doc:tests",
+			"doc:visualCheck"
+		],
+		"swf-run": [
+			"shared:protocol",
+			"tracker:tracker",
+			"vcs:vcs",
+			"doc:reviewChecklist"
+		],
+		"task-questions": [
+			"tracker:tracker"
+		]
 	}
 }
