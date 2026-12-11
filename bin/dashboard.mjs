@@ -430,6 +430,7 @@ export function startDashboard({ port = 4317, open = false, htmlFile }) {
 		const url = new URL(req.url, `http://${req.headers.host}`);
 		try {
 			if (url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(htmlFile));
+			if (url.pathname === '/api/ping') return send(res, 200, 'application/json', JSON.stringify({ app: 'dashboard', pid: process.pid }));
 			if (url.pathname === '/api/state') return send(res, 200, 'application/json', JSON.stringify(buildState()));
 			if (url.pathname === '/api/today') return send(res, 200, 'text/plain; charset=utf-8', buildToday({ project: url.searchParams.get('project') || undefined }));
 			if (req.method === 'POST' && url.pathname.startsWith('/api/action/')) return handleAction(req, res, url.pathname.slice(12), allowedHosts);
@@ -508,14 +509,15 @@ function openBrowser(url) {
 	execFile(cmd, args, () => {});
 }
 
-function probe(port, ms = 600) {
+// Is our dashboard answering on this port? A cheap endpoint, so a slow board (many projects) never looks "down".
+function probe(port, ms = 1500) {
 	return new Promise((resolve) => {
-		const req = http.get({ host: '127.0.0.1', port, path: '/api/state', headers: { host: `localhost:${port}` }, timeout: ms }, (res) => {
+		const req = http.get({ host: '127.0.0.1', port, path: '/api/ping', headers: { host: `localhost:${port}` }, timeout: ms }, (res) => {
 			res.resume();
-			resolve(res.statusCode === 200);
+			resolve(res.statusCode === 200 ? 'ours' : 'busy');
 		});
-		req.on('timeout', () => req.destroy());
-		req.on('error', () => resolve(false));
+		req.on('timeout', () => { req.destroy(); resolve('busy'); });
+		req.on('error', (e) => resolve(e.code === 'ECONNREFUSED' ? 'free' : 'busy'));
 	});
 }
 
@@ -523,17 +525,34 @@ function probe(port, ms = 600) {
 // Already running → nothing. Not running → start it detached (outlives the agent session) and open the browser once.
 export async function ensureDashboard({ port = 4327, open = true, bin }) {
 	const url = `http://localhost:${port}`;
-	if (await probe(port)) return console.log(`dashboard: already running → ${url}`);
-	const child = spawn(process.execPath, [bin, 'dashboard', '--port', String(port)], { detached: true, stdio: 'ignore', windowsHide: true });
-	child.unref();
-	for (let i = 0; i < 20; i++) {
-		await new Promise((r) => setTimeout(r, 150));
-		if (await probe(port)) {
-			if (open) openBrowser(url);
-			return console.log(`dashboard: started → ${url}`);
-		}
+	const state = await probe(port);
+	// Anything already listening (ours, an older version, or a board that is busy) → never start a second one, never open another tab.
+	if (state !== 'free') return console.log(state === 'ours' ? `dashboard: already running → ${url}` : `dashboard: port ${port} is in use — not starting another`);
+	// Two tasks starting at the same moment: only the first one starts it.
+	fs.mkdirSync(STATE_DIR, { recursive: true });
+	const lock = path.join(STATE_DIR, `dashboard-${port}.starting`);
+	try {
+		if (Date.now() - fs.statSync(lock).mtimeMs > 10e3) fs.rmSync(lock, { force: true }); // left over from a crash
+	} catch {}
+	try {
+		fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); // atomic: fails if another task got here first
+	} catch {
+		return console.log(`dashboard: being started by another task → ${url}`);
 	}
-	console.log(`dashboard: could not start on port ${port} (busy?) — skipped`);
+	try {
+		const child = spawn(process.execPath, [bin, 'dashboard', '--port', String(port)], { detached: true, stdio: 'ignore', windowsHide: true });
+		child.unref();
+		for (let i = 0; i < 30; i++) {
+			await new Promise((r) => setTimeout(r, 150));
+			if ((await probe(port, 600)) === 'ours') {
+				if (open) openBrowser(url);
+				return console.log(`dashboard: started → ${url}`);
+			}
+		}
+		console.log(`dashboard: could not start on port ${port} — skipped`);
+	} finally {
+		fs.rmSync(lock, { force: true });
+	}
 }
 
 function send(res, code, type, body) {

@@ -1,6 +1,6 @@
 {
 	"name": "software-factory",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"description": "A software factory for coding agents: take tracker items (GitHub, Jira, Azure DevOps, GitLab or markdown) through context, plan, worktree, code, tests, checks and a pull request — interactively or unattended. Claude Code, Codex, Gemini, Cursor, Copilot.",
 	"type": "module",
