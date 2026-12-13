@@ -75,4 +75,6 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 | `models.*` | Claude Code subagent models: `analyst`, `implementer`, `visual`, `reviewer`, `security` |
 | `multi.maxParallel` | parallel implementer agents in multi mode (1) |
 | `dashboard.autoOpen` / `.port` | start the local board in the background when a task starts (`true`, 4327) |
+| `tracks.quickMaxFiles` / `.riskyPaths[]` / `.riskyWords[]` | `swf track`: up to this many files with no risky path or word is `quick` (4); extra globs and words on top of the built-in ones (migrations, auth, payments, dependencies …) |
 | `auto.maxItems` / `.fixAttempts` / `.maxFiles` / `.risky[]` / `.parkAlso[]` | `/swf-run` limits and what makes it park an item for you |
+| `auto.tracks[]` | tracks `swf auto` lets run without you (`quick`, `standard`) |

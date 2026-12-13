@@ -44,10 +44,10 @@ function section(text, name) {
 
 export function parseNote(text) {
 	const lines = text.replace(/\r/g, '').split('\n');
-	const head = lines.slice(0, 8).join('\n');
+	const head = lines.slice(0, 16).join('\n');
 	const title = lines[0].match(/^#\s+(\S+)\s+[—–-]+\s+(.*)$/);
 	const pick = (key) => {
-		for (const l of lines.slice(1, 8)) {
+		for (const l of lines.slice(1, 16)) {
 			const v = field(l, key);
 			if (v) return v;
 		}
@@ -234,18 +234,21 @@ const stampNow = () => { const d = new Date(); const z = (n) => String(n).padSta
 export const NOTE_STATUSES = ['planning', 'in-progress', 'waiting', 'blocked', 'review', 'done'];
 // Statuses that end the agent's turn on an item: its lock is released with them.
 export const FREEING = ['waiting', 'blocked', 'review', 'done'];
-export function setNoteFields(file, { status, step, lock, pr }) {
+export function setNoteFields(file, { status, step, lock, pr, fields = {} }) {
 	let lines = fs.readFileSync(file, 'utf8').split('\n');
 	const set = (key, value, after) => {
 		const re = new RegExp(`(^|\\s)${key}:\\s*.+?(?=\\s{2,}\\w[\\w ]*:|$)`);
-		const i = lines.slice(0, 8).findIndex((l) => re.test(l));
-		if (i >= 0) lines[i] = lines[i].replace(re, `$1${key}: ${value}`);
-		else lines.splice(after, 0, `${key}: ${value}`);
+		const i = lines.slice(0, 16).findIndex((l) => re.test(l));
+		if (i >= 0) return void (lines[i] = lines[i].replace(re, `$1${key}: ${value}`));
+		// a new field goes at the end of the header block (before the first blank line), so the header stays together
+		const end = lines.findIndex((l, j) => j > 0 && !l.trim());
+		lines.splice(after === 'end' && end > 0 ? end : Math.min(after, end > 0 ? end : after), 0, `${key}: ${value}`);
 	};
 	if (status) set('Status', status, 1);
 	if (step) set('Step', step, 2);
 	if (lock) set('Lock', lock, 4);
 	if (pr) set('PR', pr, 4);
+	for (const [k, v] of Object.entries(fields)) if (v) set(k, v, 'end');
 	set('Updated', stampNow(), 2);
 	fs.writeFileSync(file, lines.join('\n'));
 }

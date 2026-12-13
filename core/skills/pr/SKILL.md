@@ -45,7 +45,7 @@ Create a pull request for the current branch. Arguments: **$ARGUMENTS**
 - `git push -u {{git.remote}} <branch>`.
 - Create the PR ([vcs.md](vcs.md)): source `<branch>`, target `<target>`, the work item linked as vcs.md says, draft as agreed. No reviewers / auto-complete / merge unless I ask.{{#tracker.sync}}
 - Tracker sync "PR created" ([tracker.md](tracker.md)): status + PR link, and a 1–3 line summary comment.{{/tracker.sync}}
-- Note: `node {{swfBin}} note <id> --status review --pr <PR link>` (**not** `done` — the board closes it when the PR merges). The branch carries several items (a multi run, `plan.md`) → the same for each item's note, and mark them in review in `plan.md`.
+- Note: `node {{swfBin}} note <id> --status review --pr <PR link>` (**not** `done` — the board closes it when the PR merges). It refuses while the last `check` isn't green on the pushed code: run `check` and fix, never `--force` unless I say so. The branch carries several items (a multi run, `plan.md`) → the same for each item's note, and mark them in review in `plan.md`.
 
 ## 5. The final reply — one message, every part, without being asked
 

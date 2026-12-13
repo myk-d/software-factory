@@ -11,7 +11,7 @@ Work items: **$ARGUMENTS**
 
 ## Mode
 
-- **One ID → single mode.** Do all the work yourself in this session. Only exception: an `Explore` agent for a genuinely wide code search.
+- **One ID → single mode.** You read and plan in this session.{{#subagents}} After my yes, a builder agent (`swf-implementer`) writes the code and tests and runs the checks in a clean context, so this session stays small (step 4–6).{{/subagents}}{{^subagents}} Then you build it yourself.{{/subagents}} Other agents only as described below (requirements review, visual check, reviewers; an `Explore` agent for a genuinely wide code search).
 {{#subagents}}- **Several IDs → multi mode.** You orchestrate (section M); agents implement. Keep your own context small: you never read raw tracker data, explore code or drive the browser yourself. If subagents turn out to be unavailable, fall back to running the items one after another in single mode.
 {{/subagents}}{{^subagents}}- **Several IDs →** this agent has no software-factory subagents: run them one after another in single mode, in dependency order, each to a finished checkpoint, and tell me after each.
 {{/subagents}}
@@ -50,24 +50,32 @@ Work only inside the item's worktree: absolute paths for every file op, `git -C 
 ### 1. Context (before touching anything)
 
 - `git fetch {{git.remote}}`. `git worktree list` and `git branch -a --list "*<id>*"` — existing worktree/branch → plan to reuse it and tell me.
-{{#review.requirements}}- **Requirements review, in parallel — first thing:** {{#subagents}}launch one `swf-requirements-reviewer` agent in the **background** (prompt — identifiers only: `Items: <id>`, `Repo path: <main checkout>`, `Base ref: {{git.remote}}/{{git.base}}`, `Report file: <notes>/<id>.questions.md`). It reads the item, its parent story, the spec documents and today's code on its own, so carry on with the steps below meanwhile. `<id>.questions.md` already exists from today and the item hasn't changed since → reuse it instead.{{/subagents}}{{^subagents}}while you read the item and the code below, collect the questions for business analysts as the `task-questions` skill describes (gaps, contradictions, conflicts with today's behavior, untestable AC) and write `<notes>/<id>.questions.md` in its format.{{/subagents}}
-{{/review.requirements}}- Read the item as in [tracker.md](tracker.md): fields, comments, relations, attachments, design links.
+- Read the item as in [tracker.md](tracker.md): fields, comments, relations, attachments, design links.
 - **Project map first:** `node {{swfBin}} map status`. `fresh` / `stale` → read `<main-checkout>/.swf/map/overview.md` and only the module cards for this item's area (cards of stale modules may be out of date — trust the code there); then open just the files they point to. `missing` → say once that `/swf-map` would make every item cheaper; don't build it here.
 - Explore the relevant code in the main checkout (read-only), starting from the map: files likely touched; what the item **creates** and what it **consumes** that doesn't exist on the base yet; out-of-scope dependencies (do they exist on base? is the contract defined?).
+- **Track — how much ceremony the item needs:** list the files you expect to touch, put the item's title and AC in `<notes>/<id>.item.txt`, then `node {{swfBin}} track <id> --files <a,b,c> --text-file <notes>/<id>.item.txt` → `quick | standard | full — reasons` (it writes `Track:` into the note's header; no note yet → put that line in the header when you write it). `quick` = a small change: no requirements review, a plan of ≤ 15 lines, no reviewers unless I ask. `standard` = as described here. `full` = new area, entities, integrations or security-sensitive: requirements review, and offer `--review` with `security` too. I can change it in one word.
+{{#review.requirements}}- **Requirements review, in parallel — right after the track, unless it is `quick`:** {{#subagents}}launch one `swf-requirements-reviewer` agent in the **background** (prompt — identifiers only: `Items: <id>`, `Repo path: <main checkout>`, `Base ref: {{git.remote}}/{{git.base}}`, `Report file: <notes>/<id>.questions.md`). It reads the item, its parent story, the spec documents and today's code on its own, so carry on meanwhile. `<id>.questions.md` already exists from today and the item hasn't changed since → reuse it instead.{{/subagents}}{{^subagents}}while you read the item and the code below, collect the questions for business analysts as the `task-questions` skill describes (gaps, contradictions, conflicts with today's behavior, untestable AC) and write `<notes>/<id>.questions.md` in its format.{{/subagents}}
+{{/review.requirements}}
 - Out-of-scope work needed and its contract undefined → stop and tell me exactly what must be provided.
-- Write the note now (`Run: task`, `Status: planning`, Context filled) — the only thing created before my confirmation.
+- Write the note now (`Run: task`, `Status: planning`, `Track:`, Context filled) — the only thing created before my confirmation.
 
 ### 2. Plan — wait for confirmation
 
 {{#subagents}}**Usage:** if this session runs on plain Opus, suggest once, in one line, `/model opusplan` (Opus plans, Sonnet implements). Don't repeat it.
 
-{{/subagents}}Briefly: ID / title / type / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. {{#review.requirements}}**Questions for BA** (from `<id>.questions.md`{{#subagents}} — wait for the reviewer agent if it's still running{{/subagents}}): every blocking one in full, then the count of the others with a one-line gist. Blocking ones exist → I decide: wait for the analysts (note `blocked`, `- <question> — waiting on BA` under Open questions) or go with the defaults the file lists (record them under Decisions & assumptions). Offer the paste-ready block of questions.{{/review.requirements}}{{^review.requirements}}AC vague, contradictory or in conflict with today's behavior → suggest `/task-questions <id>` (questions for the business analysts) before going on.{{/review.requirements}} If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
+{{/subagents}}Briefly: ID / title / type / **track** (with its reason) / branch / base / worktree; what changes and the AC in a few lines; approach (likely files); risks and open questions. {{#review.requirements}}**Questions for BA** (from `<id>.questions.md`{{#subagents}} — wait for the reviewer agent if it's still running{{/subagents}}): every blocking one in full, then the count of the others with a one-line gist. Blocking ones exist → I decide: wait for the analysts (note `blocked`, `- <question> — waiting on BA` under Open questions) or go with the defaults the file lists (record them under Decisions & assumptions). Offer the paste-ready block of questions.{{/review.requirements}}{{^review.requirements}}AC vague, contradictory or in conflict with today's behavior → suggest `/task-questions <id>` (questions for the business analysts) before going on.{{/review.requirements}} If the item clearly builds on an unmerged predecessor's branch, suggest basing on it. Ask about anything ambiguous now. Checkpoint with `WAITING:`. Create nothing until I confirm; if I adjust the plan, re-present it.{{#tracker.sync}} After I confirm: tracker sync "plan confirmed" (status + branch).{{/tracker.sync}}
 
 ### 3. Worktree
 
-{{#git.worktrees}}`git worktree add -b <branch> <worktree> <base>` (existing branch → `git worktree add <worktree> <branch>`; existing worktree → reuse; tell me either way). **Copy local config files — also when reusing a worktree:** `node {{swfBin}} copy-ignored <worktree>` (copies {{copyIgnored}} from the main checkout; existing files are kept). Tell me in one line how many files it copied; `0 file(s)` or an error → tell me before building, the app may not start without them. Never open, print or diff those files. Then run worktree setup. Checkpoint (`Status: in-progress`, branch, worktree).{{/git.worktrees}}{{^git.worktrees}}No worktrees in this project: work in the main checkout as [vcs.md](vcs.md) says (clean tree first, record `Base:`; a branch `<branch>` from `<base>` unless vcs.md says to work on the base). `<worktree>` below = the main checkout. Checkpoint (`Status: in-progress`, branch, `Worktree: -`).{{/git.worktrees}}
+`node {{swfBin}} worktree <id> --slug "<2-4 words>"` (`--base <ref>` when the item builds on another branch) — creates or reuses the branch and the worktree, copies the local config files without printing them, and writes Branch / Worktree / Base / Status into the note. Don't run `git worktree` yourself. Tell me in one line what it did; `0 file(s) copied` into a new worktree → tell me before building, the app may not start without them. Never open, print or diff those files. Then run worktree setup.
 
-### 4. Implement
+{{#subagents}}### 4–6. Build — by the builder agent
+
+Launch one `swf-implementer` (foreground) with:
+`Item: <id>. Worktree: <path>. Branch: <branch>. Base: <base>. Brief: <note> (Context and Plan). Note: <note>. Commits allowed: no. Single item — report ≤ 10 lines.`
+It does steps 4–6 below (implement, tests, `check`) except the visual check. **Read only its report** — not its diff, not the files; the note and `check` have the rest. It stops with `WAITING: <question>` → ask me, then send my answer to **the same agent** (SendMessage with its ID) so it keeps what it already read. Later fixes (review findings, my changes, a failed visual check) → also to the same agent; a new one only when that isn't possible. Then the visual check (step 6) and step 7 here. Steps 4–6 yourself only when I ask or subagents fail.
+
+{{/subagents}}### 4. Implement
 
 - Load the matching project skills (list above).{{#docs.naming}} Naming: `{{docs.naming}}`.{{/docs.naming}}
 - UI work with a design link: read the design **before** writing markup — [visual-check.md](visual-check.md) section A.
@@ -84,7 +92,7 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
 {{/checks.build}}{{#each checks.extra}}- {{.}}
 {{/each}}- `git -C <worktree> status --short` and `git -C <worktree> diff --stat <base>` — nothing outside the editable scope changed.
 - **Any UI change → visual check in the browser**, [visual-check.md](visual-check.md) section B{{#subagents}} — run it in a `swf-visual-check` agent (foreground; prompt with worktree, branch, note, design links, app URL, viewports, screenshot folder `<notes>/<id>-screens/`), so screenshots never enter this session; take its text report{{/subagents}}. Sign-in: `node {{swfBin}} browser-auth` gives the saved sign-in file — restore it before asking me to sign in, save it right after I do, and leave the browser open at the end (these rules win over a project visual-check file that says otherwise). Never start/stop the app yourself; ask me to run it from `<worktree>` and wait for my "running". App URL: {{#visual.url}}`{{visual.url}}`{{/visual.url}}{{^visual.url}}ask me once{{/visual.url}}; viewports: {{visual.viewports}}.
-- Report failures honestly with output. Record results under Verification.
+- Report failures honestly with output. Record results under Verification. `/pr` can't move the note to *review* unless the last `check` is green on the code as it is now.
 
 ### 7. Finish
 
@@ -93,6 +101,7 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
 - Summarize: branch, worktree, changed files, contract changes, tests + results, visual check (or "not run" + reason), review result (or "not run — `/task-review` available"), open questions. Checkpoint: `node {{swfBin}} note <id> --step "7 — finish"`, `Lock: free`, Next = `/pr` from the worktree. **Not `done`** — `/pr` sets `review`, the merge sets `done`.
 - Propose logical commit(s): {{git.commit}}. **Ask before committing.** Don't push — tell me to run `/pr` from inside the worktree.
 - Don't remove the worktree/branch unless I ask.
+- Last lines: `node {{swfBin}} cost <id>` (one line: tokens so far) and a suggestion to `/clear` before the next item — a fresh session is the cheapest start.
 
 ---
 
@@ -120,7 +129,7 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
 
 ### M2. Setup (current wave only)
 
-Per item: worktree, `copy-ignored` and worktree setup exactly as in step 3 of single mode (report copied-file counts per item). Write `<notes>/plan.md` (confirmed plan, graph, per-item status — your source of truth after compaction) and a note per item (`Run: multi`).
+Per item: `node {{swfBin}} worktree <id> --slug … [--base <predecessor branch>]` and worktree setup exactly as in step 3 of single mode (report copied-file counts per item). Write `<notes>/plan.md` (confirmed plan, graph, per-item status — your source of truth after compaction) and a note per item (`Run: multi`).
 
 ### M3. Implementation agents
 

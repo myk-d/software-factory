@@ -334,6 +334,11 @@ function cmdNote(args) {
 	if (args.status && !STATUSES.includes(args.status)) die(`status: ${STATUSES.join(' | ')}`);
 	if (args.pr && !/^https?:\/\/\S+$/.test(args.pr)) die('--pr: a PR url');
 	if (!args.status && !args.step && !args.pr) { const n = parseNote(fs.readFileSync(file, 'utf8')); return console.log(`${id}: ${n.status}, step ${n.step || '—'} ${n.stepName}`.trim()); }
+	if (args.status === 'review' && !args.force) {
+		const { main, dir: nd } = notesDir(args);
+		const g = gateState(main, nd, id, loadConfig(main).cfg);
+		if (!g.ok) die(`not moving ${id} to review: ${g.why} (--force only if the user says so)`);
+	}
 	setNoteFields(file, { status: args.status, step: args.step ?? (args.status === 'done' ? 'done' : undefined), lock: FREEING.includes(args.status) ? 'free' : undefined, pr: args.pr });
 	console.log(`${id}: ${args.status ?? ''}${args.step ? ` step ${args.step}` : ''}${args.pr ? ` PR ${args.pr}` : ''}`.trim());
 }
@@ -354,7 +359,7 @@ function cmdNotes(args) {
 }
 
 // ---------- main ----------
-const VALUE_FLAGS = ['tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
+const VALUE_FLAGS = ['slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
 // ---------- project map ----------
 // Written by the swf-map skill into <main>/.swf/map (local, git-excluded with .swf/); the CLI only says
 // what is stale and records the commit the map describes.
@@ -468,6 +473,137 @@ function cmdCheck(args) {
 	if (!pass) process.exitCode = 1;
 }
 
+// ---------- worktree / track / gate / auto / cost ----------
+// The mechanics of a task, done by the script instead of the model: fewer tokens, the same result every time.
+function findNote(dir, id) {
+	if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) die(`invalid id "${id}"`);
+	const f = path.join(dir, `${id}.md`);
+	if (exists(f)) return f;
+	const slugged = exists(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith(`${id}-`) && x.endsWith('.md') && !/\.(brief|check|questions|review-[\w-]+)\.md$/.test(x)) : [];
+	return slugged.length === 1 ? path.join(dir, slugged[0]) : null;
+}
+const kebab = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().split(/[\s_-]+/).filter(Boolean).slice(0, 5).join('-');
+function cmdWorktree(args) {
+	const id = args._[0] ?? die('usage: swf worktree <id> --slug "<2-4 words>" [--base <ref>]');
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const remote = cfg.git?.remote ?? 'origin';
+	const wtRoot = path.resolve(main, expand((cfg.paths?.worktrees ?? '../{repo}-worktrees').replaceAll('{repo}', path.basename(main))));
+	const worktree = path.join(wtRoot, id);
+	const g = (a) => tryGit(main, a);
+	const listed = g(['worktree', 'list', '--porcelain']) ?? '';
+	const known = listed.split('\n\n').map((b) => ({ path: b.match(/^worktree (.*)$/m)?.[1], branch: b.match(/^branch refs\/heads\/(.*)$/m)?.[1] })).filter((w) => w.path);
+	let wt = known.find((w) => path.resolve(w.path) === worktree) ?? known.find((w) => w.branch && w.branch.includes(id) && path.resolve(w.path) !== main);
+	let branch, base = args.base ?? `${remote}/${cfg.git?.base ?? 'main'}`, how;
+	g(['fetch', '-q', remote]);
+	if (wt) { branch = wt.branch; how = 'reused worktree'; base = args.base ?? (findNote(notes, id) && parseNote(fs.readFileSync(findNote(notes, id), 'utf8')).base) ?? base; }
+	else {
+		const existing = (g(['branch', '-a', '--format=%(refname:short)', '--list', `*${id}*`]) ?? '').split('\n').filter(Boolean);
+		const local = existing.find((b) => !b.startsWith(`${remote}/`));
+		const remoteB = existing.find((b) => b.startsWith(`${remote}/`));
+		if (local || remoteB) {
+			branch = local ?? remoteB.slice(remote.length + 1);
+			execFileSync('git', ['-C', main, 'worktree', 'add', worktree, ...(local ? [local] : ['-b', branch, '--track', remoteB])], { stdio: 'ignore' });
+			how = `existing branch ${local ?? remoteB}`;
+		} else {
+			if (!args.slug) die('--slug "<2-4 words>" is needed for a new branch');
+			const initials = (g(['config', 'user.name']) ?? '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').toLowerCase() || 'me';
+			branch = (cfg.git?.branch ?? '{initials}/{id}-{short-kebab-description}').replace('{initials}', initials).replace('{id}', id).replace('{short-kebab-description}', kebab(args.slug));
+			if (g(['rev-parse', '--verify', '-q', base]) == null) die(`base ${base} not found`);
+			fs.mkdirSync(wtRoot, { recursive: true });
+			execFileSync('git', ['-C', main, 'worktree', 'add', '-b', branch, worktree, base], { stdio: 'ignore' });
+			how = `new branch from ${base}`;
+		}
+		wt = { path: worktree };
+	}
+	console.log(`worktree: ${wt.path}\nbranch: ${branch}\nbase: ${base}  (${how})`);
+	// local config files, also when reusing (copy-ignored never prints their contents)
+	if ((cfg.copyIgnored ?? []).length) cmdCopyIgnored({ _: [wt.path], from: main });
+	const note = findNote(notes, id);
+	if (note) setNoteFields(note, { status: 'in-progress', fields: { Branch: branch, Worktree: wt.path, Base: base } });
+	else console.log(`(no note for ${id} yet — write it with these Branch / Worktree / Base)`);
+}
+
+// quick / standard / full from cheap signals; the user decides.
+const RISKY_WORDS = /\b(migrat\w*|schema|database|auth\w*|permission\w*|roles?|payment\w*|invoice\w*|e-?mail\w*|notif\w*|delet\w*|secur\w*|token\w*|secret\w*|integrat\w*|dependenc\w*|new (?:entity|table|endpoint|api|service|page|screen|module))\b/gi;
+const RISKY_PATHS = ['**/migrations/**', '**/*.sql', '**/auth/**', '**/security/**', 'package.json', '**/*.csproj', '**/appsettings*.json', '.github/**', '**/*pipeline*.yml', 'Dockerfile', '**/firestore.rules'];
+function cmdTrack(args) {
+	const id = args._[0] ?? die('usage: swf track <id> --files a,b,c [--text-file <file>]');
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const t = cfg.tracks ?? {};
+	const files = typeof args.files === 'string' ? args.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
+	const text = args['text-file'] && exists(args['text-file']) ? fs.readFileSync(args['text-file'], 'utf8') : '';
+	const paths = [...RISKY_PATHS, ...(t.riskyPaths ?? [])].map(globToRegex);
+	const riskyFiles = files.filter((f) => paths.some((re) => re.test(f)));
+	const words = [...new Set((text.match(RISKY_WORDS) ?? []).map((w) => w.toLowerCase()))].concat((t.riskyWords ?? []).filter((w) => text.toLowerCase().includes(w.toLowerCase())));
+	const quickMax = t.quickMaxFiles ?? 4, fullMin = t.fullMinFiles ?? (cfg.auto?.maxFiles ?? 12);
+	const why = [];
+	let track = 'quick';
+	if (files.length > quickMax) { track = 'standard'; why.push(`${files.length} files`); }
+	if (riskyFiles.length) { track = 'standard'; why.push(`risky files: ${riskyFiles.slice(0, 3).join(', ')}`); }
+	if (words.length) { track = 'standard'; why.push(`signals: ${words.slice(0, 4).join(', ')}`); }
+	if (files.length >= fullMin || riskyFiles.length >= 2 || words.length >= 3) track = 'full';
+	if (!why.length) why.push(`${files.length} file(s), no risky files or words`);
+	console.log(`${track} — ${why.join('; ')}`);
+	const note = findNote(notes, id);
+	if (note) setNoteFields(note, { fields: { Track: track } });
+}
+
+// The gate: a note can't go to review while the checks aren't green on the code as it is now.
+function gateState(main, notes, id, cfg) {
+	const commandOf = (k) => cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
+	if (!['format', 'build', 'test'].some((k) => commandOf(k))) return { ok: true, why: 'no runnable checks' };
+	const report = path.join(notes, `${id}.check.md`);
+	if (!exists(report)) return { ok: false, why: `no check yet — run: swf check ${id}` };
+	const prev = fs.readFileSync(report, 'utf8');
+	if (!/^PASS/m.test(prev)) return { ok: false, why: 'the last check failed' };
+	const folder = prev.match(/Folder: (.*)$/m)?.[1]?.trim();
+	const key = prev.match(/^Key: .*@(.*)$/m)?.[1];
+	if (folder && exists(folder) && key && fingerprint(folder) !== key) return { ok: false, why: 'the code changed after the last green check' };
+	return { ok: true, why: 'checks green on the current code' };
+}
+
+// Can this item run without the user? The script decides, not the model.
+function cmdAuto(args) {
+	const id = args._[0] ?? die('usage: swf auto <id>');
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const note = findNote(notes, id);
+	if (!note) return console.log(`no — no note yet: run the context and track steps first`);
+	const text = fs.readFileSync(note, 'utf8');
+	const n = parseNote(text);
+	const no = [];
+	const track = text.split('\n').slice(0, 8).join('\n').match(/Track:\s*(\w+)/)?.[1];
+	const allowed = cfg.auto?.tracks ?? ['quick'];
+	if (!track) no.push('no track (run track first)');
+	else if (!allowed.includes(track)) no.push(`track ${track} (allowed: ${allowed.join(', ')})`);
+	if (n.blockers?.length) no.push(`${n.blockers.length} open question(s)`);
+	const q = path.join(notes, `${id}.questions.md`);
+	if (exists(q)) {
+		const qt = fs.readFileSync(q, 'utf8');
+		const blk = (qt.split(/^## /m).find((s) => /^Blocking/i.test(s)) ?? '').split('\n').filter((l) => /^\d+\.\s/.test(l)).length;
+		if (blk) no.push(`${blk} blocking question(s) for BA`);
+	}
+	const commandOf = (k) => cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
+	if (!['build', 'test'].some((k) => commandOf(k))) no.push('no runnable build/test check');
+	if (['waiting', 'blocked', 'review', 'done'].includes(n.status)) no.push(`status ${n.status}`);
+	console.log(no.length ? `no — ${no.join('; ')}` : `ok — track ${track}, no open questions, checks runnable`);
+	if (no.length) process.exitCode = 1;
+}
+
+async function cmdCost(args) {
+	const id = args._[0] ?? die('usage: swf cost <id>');
+	const { main } = notesDir(args);
+	const { buildState } = await import('./dashboard.mjs');
+	const t = buildState().tasks.find((x) => x.id === id && path.resolve(x.projectKey) === path.resolve(main));
+	if (!t) return console.log(`${id}: no note on the board`);
+	if (!t.tokens) return console.log(`${id}: no token data (only Claude Code sessions are counted)`);
+	const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`);
+	const tk = t.tokens;
+	console.log(`${id}: ${k(tk.io ?? 0)} in+out (${k(tk.out ?? 0)} output), ${k(tk.cache ?? 0)} cache reads${tk.sessions ? `, ${tk.sessions} session(s)` : ''}`);
+}
+
 // ---------- today ----------
 function cmdToday(args) {
 	const date = typeof args.date === 'string' ? args.date : undefined;
@@ -512,6 +648,10 @@ try {
 		case 'notes': cmdNotes(args); break;
 		case 'map': cmdMap(args); break;
 		case 'check': cmdCheck(args); break;
+		case 'worktree': cmdWorktree(args); break;
+		case 'track': cmdTrack(args); break;
+		case 'auto': cmdAuto(args); break;
+		case 'cost': await cmdCost(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
 		case 'init': cmdInit(args); break;
@@ -530,6 +670,12 @@ try {
   copy-ignored <worktree> [--from main] [--force]  copy local (ignored/untracked) files matching config.copyIgnored into a worktree; contents never printed
   check [<id>] [--path dir] [--only build,test,format] [--force] [--all]
                                  run the project's checks; prints PASS or only the failing lines; cached per code state
+  worktree <id> --slug "<words>" [--base <ref>]
+                                 branch, worktree and local config files for an item (reuses existing ones)
+  track <id> --files a,b [--text-file f]
+                                 quick | standard | full, from the files and words of the item
+  auto <id>                      ok | no — may the item run without you (/swf-run)
+  cost <id>                      tokens the item has used (Claude Code sessions)
   map [status|stamp]             project map freshness (.swf/map, written by the swf-map skill)
   note <id> [--status s] [--step "4 — build"] [--pr url]  show or set a task note's header (Updated is set for you)
   notes sync [--dry-run]         close notes whose branch or PR is already merged

@@ -29,7 +29,7 @@ Note header: `Run: auto`. Lock as usual; `Agent: <tool> (auto)`.
 
 ### 2. Gate instead of waiting for my plan confirmation
 
-Write the plan into the note (same content as `/task` step 2), then decide **go** or **park**. Park when any is true:
+Write the plan into the note (same content as `/task` step 2, with the track), then `node {{swfBin}} auto <id>`: `no — <reasons>` → **park** with those reasons, no second opinion. `ok` → still **park** when any of these is true:
 
 - AC missing, vague or contradictory; open questions only I (or the team) can answer;
 - an out-of-scope dependency or predecessor isn't done / its contract isn't defined;

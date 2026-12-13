@@ -12,6 +12,7 @@ No dependencies beyond Node.js 18 and git. MIT licensed.
 - **One way of working for every item and every agent.** Same steps, same note format, same PR ending — when one agent hits its usage limit, another continues from the note: `/task-continue ABC-12`.
 - **Fewer tokens.** A project map instead of re-exploring the code for every item; build, lint and tests run by a script that shows the agent only the verdict or the failing lines; screenshots only in a separate visual-check agent; one item per session.
 - **Your team's rules stay yours.** Tracker, branch and commit conventions, PR template, editable scope, project skills to load per area — all in one config. Nothing generated is committed.
+- **A small main session.** The session that talks to you reads and plans; a builder agent writes the code in a clean context and answers in 10 lines. A note can't go to *review* unless the last check is green on the current code.
 - **Honest verification.** Tests are mandatory for the item's scope; checks must be green before a PR; what couldn't be verified is written down, never faked.
 
 ## Install
@@ -30,7 +31,7 @@ node ~/software-factory/bin/swf.mjs install-global
 | Command | What it does |
 |---|---|
 | `/swf-map` | builds the project map once (`.swf/map/`: an overview ≤ 100 lines + a card per module), then refreshes only changed modules |
-| `/task <id>` | one item in this session: context (tracker + spec docs + map) → plan, **waits for your yes** → worktree → code → tests → `swf check` → visual check for UI → commits after your yes |
+| `/task <id>` | one item: context (tracker + spec docs + map) → track (quick / standard / full) → plan, **waits for your yes** → worktree → a builder agent writes code and tests and runs `swf check` in a clean context (Claude Code) → visual check for UI → commits after your yes |
 | `/task <id> <id> …` | several items: an analyst maps dependencies, items run in waves, one implementer agent each (Claude Code); other agents run them one by one |
 | `/task-continue <id>` | resume from the note in any agent — after a usage limit, a crash or the next morning |
 | `/task-review [--only code,security,ui,design]` | independent review in clean-context agents; code review by default |
@@ -45,6 +46,10 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 
 | Command | |
 |---|---|
+| `swf worktree <id> --slug …` | branch from your pattern, worktree, local config files copied (never printed); reuses existing ones |
+| `swf track <id> --files …` | `quick`, `standard` or `full` from cheap signals (file count, risky paths and words) — how much ceremony the item gets |
+| `swf auto <id>` | `ok` / `no — reasons`: may `/swf-run` take the item without you |
+| `swf cost <id>` | tokens the item has used so far |
 | `swf check <id>` | format, build, tests in the item's worktree → `PASS` or the failing lines (`<id>.check.md`); cached per code state |
 | `swf map status` | is the map fresh, stale (which modules) or missing |
 | `swf note <id> --status review --pr <url>` | set a note's header fields (status, step, PR) |
