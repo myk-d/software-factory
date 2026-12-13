@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.3.0 — 2026-12-13
+
+- The autonomous run (`/swf-run`) keeps its own session small: per item a builder agent reads the item and plans (`Context only`), then builds, tests and runs the checks; the run only orders, gates and reports.
+- `/task-continue` and `/pr-comments` hand code changes to the builder agent too.
+- New `swf-qa-edge` agent: tries to break the change with edge-case tests from the AC and the diff, plus manual steps. Runs for the `full` track or on request.
+- Dashboard: the item's track on each card; a warning for an item in review without a green check.
+- CI: `npm test` on Node 18, 20 and 22 for every pull request.
+
+## 0.2.0 — 2026-12-13
+
+- `/task`: a builder agent writes the code and tests and runs the checks in a clean context; the main session reads and plans.
+- Tracks: `swf track` picks `quick`, `standard` or `full` from the files and words of an item; a quick item skips the requirements review and reviewers.
+- `swf worktree` (branch, worktree and local config files in one step), `swf auto` (may an item run without you), `swf cost` (tokens per item).
+- A note can't move to review unless the last check is green on the current code.
+
+## 0.1.1 — 2026-12-11
+
+- The dashboard starts once per machine: a cheap ping instead of a full state request, and an atomic start lock.
+
+## 0.1.0 — 2026-12-10
+
+- First version: `/swf-setup`, `/swf-map`, `/task`, `/task-continue`, `/task-review`, `/task-questions`, `/pr`, `/pr-comments`, `/swf-run`; GitHub, Jira, Azure DevOps, GitLab and markdown trackers; GitHub, Azure Repos, GitLab and local code hosts; Claude Code, Codex, Gemini, Cursor and Copilot; the `swf` CLI and a local dashboard.

@@ -12,7 +12,7 @@ Goal: pick up exactly where the last session stopped, spending as few tokens as 
 
 ## Find the note
 
-`<main-checkout>/{{paths.notes}}/<id>.md` (main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`). Some notes carry a suffix (`<id>-<slug>.md`); ignore `*.review*.md`, `*.brief.md`, `*.check.md`, `*.questions.md`, `*.story.md`. Several matches → ask which. None → tell me and suggest `/task <id>`.
+`<main-checkout>/{{paths.notes}}/<id>.md` (main checkout = parent of `git rev-parse --path-format=absolute --git-common-dir`). Some notes carry a suffix (`<id>-<slug>.md`); ignore `*.review*.md`, `*.brief.md`, `*.check.md`, `*.questions.md`, `*.qa.md`, `*.item.txt`, `*.story.md`. Several matches → ask which. None → tell me and suggest `/task <id>`.
 
 ## Resume
 
@@ -24,11 +24,11 @@ Goal: pick up exactly where the last session stopped, spending as few tokens as 
    - `git -C <worktree> status --short`
    - `git -C <worktree> log --oneline <base>..HEAD`
    - `git -C <worktree> diff --stat <base>`
-   - Worktree exists but was created by hand or by another tool → run `node {{swfBin}} copy-ignored <worktree>` once (it keeps existing files) so local config files ({{copyIgnored}}) are there.
+   - No worktree yet, or one created by hand or by another tool → `node {{swfBin}} worktree <id>` (reuses what exists, copies the local config files ({{copyIgnored}}) without overwriting, fills Branch / Worktree / Base in the note).
    Files changed but not in the note → read only their diffs. Don't read unchanged files "for context".
 4. **Tell me in ≤ 8 lines:** step, what's done, what's next, any mismatch between note and git. `Next` starts with `WAITING:` → ask me that question again and wait.
 5. Set `Lock`, `Agent`, and log `resumed by <tool>`.{{#tracker.sync}} Tracker sync "resume" (assignee = you).{{/tracker.sync}} Note in `review` (PR open): run `node {{swfBin}} notes sync` — it closes the note if the PR is already merged; then, or if I say it's merged:{{#tracker.sync}} tracker sync "merged" ([tracker.md](tracker.md)),{{/tracker.sync}} `node {{swfBin}} note <id> --status done`, and stop. Still open → we are here for review comments: suggest `/pr-comments`.
-6. **Continue** from the current `Step` following the `/task` skill (`../task/SKILL.md`), single mode, inside this item's worktree. Read it from the current step onward; never redo finished steps. All its rules still apply (scope, tests, visual check, ask before committing).
+6. **Continue** from the current `Step` following the `/task` skill (`../task/SKILL.md`), single mode, inside this item's worktree. Read it from the current step onward; never redo finished steps. All its rules still apply (scope, tests, visual check, ask before committing).{{#subagents}} **Steps 4–6 (code, tests, checks) go to a builder**, as `/task` says: one `swf-implementer` with `Item, Worktree, Branch, Base, Brief: <note>, Note, Commits allowed: no. Single item — report ≤ 10 lines. Resume: continue from Next.` — you read only its report. Don't read the diff to "catch up" in this session.{{/subagents}}
 
 ## In other agents (Codex, Gemini, Cursor, Copilot …)
 

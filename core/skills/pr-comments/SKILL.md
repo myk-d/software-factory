@@ -35,7 +35,8 @@ Be honest both ways: don't accept a comment because a reviewer wrote it, don't d
 
 ## 4. Apply
 
-- Agreed fixes, each scoped to its comment, following the project skills.{{#each scope.rules}} {{.}}{{/each}}
+{{#subagents}}- **The fixes go to a builder** so this session stays small: one `swf-implementer` (foreground) with `Item: <id>. Worktree: <path>. Branch: <branch>. Base: <target>. Note: <note>. Commits allowed: no. Fix: <numbered agreed fixes — thread, file:line, the exact change>.` It applies them with tests and runs `check`; read only its report (≤ 10 lines), then `git -C <worktree> diff --stat`. More fixes later → to the same agent (SendMessage). Do it yourself only when subagents fail.
+{{/subagents}}- Agreed fixes, each scoped to its comment, following the project skills.{{#each scope.rules}} {{.}}{{/each}}
 - **Tests for every behavior-changing fix** ([tests.md](tests.md)); comments asking for tests count as "Fix". Run affected test classes until green.
 {{#checks.build}}- Checks: `node {{swfBin}} check <id>` — `PASS` before proposing commits (checks it reports as not runnable → by hand: build `{{checks.build}}`{{#checks.format}}, format `{{checks.format}}`{{/checks.format}}).
 {{/checks.build}}{{#each checks.extra}}- {{.}}

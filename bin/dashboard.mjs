@@ -30,7 +30,7 @@ export function registerProject(entry) {
 }
 
 // ---------- notes ----------
-const SIBLING = /\.(brief|check|questions|review-[\w-]+)\.md$/;
+const SIBLING = /\.(brief|check|questions|qa|item|review-[\w-]+)\.md$/;
 const field = (line, key) => line.match(new RegExp(`(?:^|\\s)${key}:\\s*(.+?)(?=\\s{2,}\\w[\\w ]*:|$)`))?.[1]?.trim();
 const parseTime = (s) => {
 	const m = s?.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
@@ -76,6 +76,7 @@ export function parseNote(text) {
 		branch: pick('Branch') ?? '',
 		worktree: pick('Worktree') ?? '',
 		base: pick('Base') ?? '',
+		track: pick('Track')?.toLowerCase() ?? '',
 		lock: /^free/i.test(lock) ? null : { tool: lock.split(/\s+/)[0], at: parseTime(lock) },
 		next,
 		summary: summary.slice(0, 400),
@@ -405,7 +406,10 @@ export function buildState() {
 				: n.step === 6 ? 'verify'
 				: 'finish';
 			if (col === 'done' && now - n.updated > DONE_DAYS * 864e5) continue;
-			tasks.push({ ...n, merged, project: proj.name, projectKey: root, profile: proj.profile, col, live: !!n.lock && !stale, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
+			// In review without a green check on file: the gate was skipped (an older note, or --force).
+			const checkFile = path.join(p.notes, `${n.id}.check.md`);
+			const gateWarn = !!proj.checks && n.status === 'review' && !merged && !(fs.existsSync(checkFile) && /^PASS/m.test(fs.readFileSync(checkFile, 'utf8').slice(0, 400)));
+			tasks.push({ ...n, merged, gateWarn, project: proj.name, projectKey: root, profile: proj.profile, col, live: !!n.lock && !stale, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
 		}
 		for (const ev of usage) {
 			const c = norm(ev.cwd);

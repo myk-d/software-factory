@@ -221,6 +221,7 @@ function card(t) {
 	const flag = t.merged ? '<span class="flag warn" title="The PR is merged but the note is still open">merged</span>'
 		: t.status === 'blocked' ? '<span class="flag">blocked</span>'
 		: human ? '<span class="flag">your call</span>'
+		: t.gateWarn ? '<span class="flag warn" title="In review, but the last swf check is not green (or never ran)">no green check</span>'
 		: t.stale ? '<span class="flag warn">stopped</span>' : ''
 	const steps = STEP_NAMES.map((name, i) => {
 		const n = i + 1
@@ -230,6 +231,7 @@ function card(t) {
 	const meta = [
 		filter ? '' : `<span class="proj">${esc(t.project)}</span>`,
 		t.agent ? `<span>${esc(t.agent)}</span>` : '',
+		t.track ? `<span title=\"track\">${esc(t.track)}</span>` : '',
 		t.run === 'auto' ? '<span title="/swf-run">auto</span>' : '',
 		`<span title="updated">${ago(t.updated)}</span>`,
 		t.tokens.io ? `<span title="input + output + cache writes (Claude Code); in brackets: cache reads, cheap">${tok(t.tokens.io)} tok <span class="cache">(${tok(t.tokens.cache)})</span></span>` : '',
@@ -340,8 +342,8 @@ async function refreshDrawer() {
 function fileLabel(t, f) {
 	if (f === t.file) return 'note'
 	if (f === 'plan.md') return 'plan (multi)'
-	const m = f.match(/\.(brief|check|questions|review-([\w-]+))\.md$/)
-	return m ? (m[1] === 'brief' ? 'brief' : m[1] === 'check' ? 'checks' : m[1] === 'questions' ? 'BA questions' : `review: ${m[2]}`) : f
+	const m = f.match(/\.(brief|check|questions|qa|review-([\w-]+))\.md$/)
+	return m ? (m[1] === 'brief' ? 'brief' : m[1] === 'check' ? 'checks' : m[1] === 'qa' ? 'QA' : m[1] === 'questions' ? 'BA questions' : `review: ${m[2]}`) : f
 }
 
 // The note's header lines go into a box, WAITING on top.

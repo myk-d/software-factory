@@ -24,6 +24,6 @@ Only the maintainer merges pull requests and pushes to `main`, `development`, `s
 - **Never weaken the safety rules:** confirmation before commits and pull requests, no merging, never reading or printing secret files, the tracker as the source of truth.
 - **Trackers and code hosts are adapters:** a new one is a single file in `adapters/tracker/` or `adapters/vcs/`, plus an example config in `examples/` that `npm test` renders.
 - Code, docs and commit messages in English. Commits: `type: summary` (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`).
-- Update [README.md](README.md) and [docs/config.md](docs/config.md) when you change commands or config fields.
+- Update [README.md](README.md) and [docs/config.md](docs/config.md) when you change commands or config fields, and add a line to [CHANGELOG.md](CHANGELOG.md).
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

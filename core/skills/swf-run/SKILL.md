@@ -27,6 +27,8 @@ Note header: `Run: auto`. Lock as usual; `Agent: <tool> (auto)`.
 
 ### 1. Context — as `/task` step 1 (requirements review included)
 
+{{#subagents}}**Keep this session small — it only orders, gates and reports.** Per item launch one `swf-implementer` (foreground) with `Item: <id>. Note: <note>. Context only.` It writes Context, Plan and Track into the note and answers in ≤ 8 lines; you don't read the item, the story or the code yourself. Track not `quick` and requirements review on → run the `swf-requirements-reviewer` for it (foreground). Then step 2 on the note's header and the agent's answer. **Go** → send `Build. Slug <2-4 words>. Commits allowed: yes.` to **the same agent** (SendMessage with its ID): it creates the worktree and does steps 3–6 (`check` included). Review findings or a red check → `Fix: …` to the same agent. Read only its replies and file first lines (`check`, review verdicts) — never diffs. One builder per item; the next item gets a new one.
+{{/subagents}}
 ### 2. Gate instead of waiting for my plan confirmation
 
 Write the plan into the note (same content as `/task` step 2, with the track), then `node {{swfBin}} auto <id>`: `no — <reasons>` → **park** with those reasons, no second opinion. `ok` → still **park** when any of these is true:

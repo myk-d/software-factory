@@ -21,7 +21,8 @@
 		"swf-reviewer-security",
 		"swf-reviewer-ui",
 		"swf-reviewer-design",
-		"swf-requirements-reviewer"
+		"swf-requirements-reviewer",
+		"swf-qa-edge"
 	],
 	"files": {
 		"task": [
