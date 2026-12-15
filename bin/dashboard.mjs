@@ -269,7 +269,7 @@ export function addAnswer(file, text) {
 // ("Merged PR 1234: …" in Azure DevOps, "Title (#17)" for a GitHub squash), or — for a note in review — the
 // branch tip already inside the base. Cached per project and base sha.
 const mergedCache = new Map(); // root|base -> { sha, text }
-const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim();
+const git = (root, args) => execFileSync('git', ['-C', root, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim();
 function baseRef(root, base) {
 	// origin/<base> when fetched; the local branch otherwise (no remote, or never fetched)
 	for (const ref of [base, base.replace(/^origin\//, '')]) {
@@ -304,7 +304,7 @@ export function isMerged(root, n) {
 			try {
 				const tip = git(root, ['rev-parse', '--verify', '-q', ref]);
 				if (tip === b.sha) return false; // nothing on the branch yet
-				execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', tip, b.sha], { stdio: 'ignore', timeout: 3000 });
+				execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', tip, b.sha], { windowsHide: true, stdio: 'ignore', timeout: 3000 });
 				return true;
 			} catch {}
 		}
@@ -338,7 +338,7 @@ export function buildToday({ date, project } = {}) {
 			const email = git(root, ['config', 'user.email']);
 			const since = new Date(start).toISOString();
 			const until = new Date(end).toISOString();
-			commits = [...new Set(execFileSync('git', ['-C', root, 'log', '--all', '--no-merges', `--since=${since}`, `--until=${until}`, `--author=${email}`, '--format=%s'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).split('\n').filter(Boolean))];
+			commits = [...new Set(execFileSync('git', ['-C', root, 'log', '--all', '--no-merges', `--since=${since}`, `--until=${until}`, `--author=${email}`, '--format=%s'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).split('\n').filter(Boolean))];
 		} catch {}
 		const sections = [['Done', g.done], ['In review', g.review], ['In progress', g.work], ['Waiting / blocked', g.human]].filter(([, l]) => l.length);
 		if (!sections.length && !commits.length) continue;
@@ -513,7 +513,7 @@ async function handleAction(req, res, action, hosts) {
 
 function openBrowser(url) {
 	const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-	execFile(cmd, args, () => {});
+	execFile(cmd, args, { windowsHide: true }, () => {});
 }
 
 // Is our dashboard answering on this port? A cheap endpoint, so a slow board (many projects) never looks "down".

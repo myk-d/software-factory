@@ -80,14 +80,14 @@ function render(tpl, ctx, root = ctx, depth = 0) {
 // ---------- project ----------
 function projectRoot(dir) {
 	try {
-		return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+		return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim();
 	} catch {
 		return path.resolve(dir);
 	}
 }
 function gitCommonDir(root) {
 	try {
-		return path.resolve(root, execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim());
+		return path.resolve(root, execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { windowsHide: true, encoding: 'utf8' }).trim());
 	} catch {
 		return null;
 	}
@@ -251,7 +251,7 @@ function cmdCopyIgnored(args) {
 	if (!patterns.length) return console.log('copyIgnored is empty — nothing to copy');
 	// Local files that git doesn't carry into a new worktree: ignored ones (.env, appsettings.Development.json in .gitignore)
 	// and untracked ones that aren't in .gitignore at all.
-	const ls = (extra) => execFileSync('git', ['-C', main, 'ls-files', '--others', '--exclude-standard', ...extra, '-z'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
+	const ls = (extra) => execFileSync('git', ['-C', main, 'ls-files', '--others', '--exclude-standard', ...extra, '-z'], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0');
 	const ignored = [...new Set([...ls(['--ignored']), ...ls([])])]
 		.filter((f) => f && !/(^|\/)(node_modules|bin|obj|dist|\.git)\//.test(f) && !f.startsWith('.swf/'));
 	let n = 0, matched = 0;
@@ -364,7 +364,7 @@ const VALUE_FLAGS = ['slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'ag
 // ---------- project map ----------
 // Written by the swf-map skill into <main>/.swf/map (local, git-excluded with .swf/); the CLI only says
 // what is stale and records the commit the map describes.
-const tryGit = (dir, a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return null; } };
+const tryGit = (dir, a) => { try { return execFileSync('git', ['-C', dir, ...a], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return null; } };
 function cmdMap(args) {
 	const { main } = notesDir(args);
 	const dir = path.join(main, '.swf', 'map');
@@ -455,7 +455,7 @@ function cmdCheck(args) {
 		if (!pass && !args.all) { lines.push(`skip ${k}`); continue; }
 		const cmd = bareCommand(commandOf(k));
 		const t = Date.now();
-		const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: (cfg.checks.timeoutMinutes ?? 20) * 60e3, maxBuffer: 64 << 20 });
+		const r = spawnSync(cmd, { windowsHide: true, cwd: dir, shell: true, encoding: 'utf8', timeout: (cfg.checks.timeoutMinutes ?? 20) * 60e3, maxBuffer: 64 << 20 });
 		const secs = Math.round((Date.now() - t) / 1000);
 		if (r.status === 0) { lines.push(`ok   ${k} (${secs}s)`); continue; }
 		pass = false;
@@ -504,7 +504,7 @@ function cmdWorktree(args) {
 		const remoteB = existing.find((b) => b.startsWith(`${remote}/`));
 		if (local || remoteB) {
 			branch = local ?? remoteB.slice(remote.length + 1);
-			execFileSync('git', ['-C', main, 'worktree', 'add', worktree, ...(local ? [local] : ['-b', branch, '--track', remoteB])], { stdio: 'ignore' });
+			execFileSync('git', ['-C', main, 'worktree', 'add', worktree, ...(local ? [local] : ['-b', branch, '--track', remoteB])], { windowsHide: true, stdio: 'ignore' });
 			how = `existing branch ${local ?? remoteB}`;
 		} else {
 			if (!args.slug) die('--slug "<2-4 words>" is needed for a new branch');
@@ -512,7 +512,7 @@ function cmdWorktree(args) {
 			branch = (cfg.git?.branch ?? '{initials}/{id}-{short-kebab-description}').replace('{initials}', initials).replace('{id}', id).replace('{short-kebab-description}', kebab(args.slug));
 			if (g(['rev-parse', '--verify', '-q', base]) == null) die(`base ${base} not found`);
 			fs.mkdirSync(wtRoot, { recursive: true });
-			execFileSync('git', ['-C', main, 'worktree', 'add', '-b', branch, worktree, base], { stdio: 'ignore' });
+			execFileSync('git', ['-C', main, 'worktree', 'add', '-b', branch, worktree, base], { windowsHide: true, stdio: 'ignore' });
 			how = `new branch from ${base}`;
 		}
 		wt = { path: worktree };

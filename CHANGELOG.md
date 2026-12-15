@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-15
+
+- Windows: no more console windows flashing while a task runs — every git, check and browser call from the CLI and the dashboard starts hidden.
+
 ## 0.3.0 — 2026-12-13
 
 - The autonomous run (`/swf-run`) keeps its own session small: per item a builder agent reads the item and plans (`Context only`), then builds, tests and runs the checks; the run only orders, gates and reports.
