@@ -189,9 +189,10 @@ function cmdUpdate(args) {
 		const cur = sha(fs.readFileSync(path.join(root, rel), 'utf8'));
 		if (cur === manifest.files[rel] && !args['dry-run']) { fs.rmSync(path.join(root, rel)); console.log(`  remove ${rel}`); }
 	}
+	next.guard = applyGuard(root, cfg, manifest.guard ?? [], !!args['dry-run']);
 	if (!args['dry-run']) {
 		write(mf, JSON.stringify(next, null, '\t') + '\n');
-		if (cfg.git?.excludeFiles !== false) addExcludes(root, out.map((o) => o.rel));
+		if (cfg.git?.excludeFiles !== false) addExcludes(root, out.map((o) => o.rel).concat(next.guard.length ? ['.claude/settings.local.json'] : []));
 		register(root, cfg);
 	}
 	console.log(`swf ${VERSION}: ${written} written, ${same} unchanged, ${kept} kept${args['dry-run'] ? ' (dry run)' : ''}`);
@@ -464,11 +465,18 @@ function cmdCheck(args) {
 		const errs = out.filter((l) => /error|fail|✗|✖|×|assert/i.test(l)).slice(0, 25);
 		lines.push(`FAIL ${k} (${r.error ? r.error.code ?? r.error.message : `exit ${r.status}`}, ${secs}s) — \`${cmd}\``, '```', ...(errs.length ? [...errs, '…'] : []), ...out.slice(-25), '```');
 	}
+	// The same failure again after a code change: another attempt of the same kind won't help.
+	let repeat = 0;
+	const defect = pass ? '' : sha(lines.filter((l) => !/^(ok|skip) /.test(l)).join('\n').replace(/\d+(\.\d+)?\s*(ms|s|m)\b/g, '').replace(/\(\w+ \d+, \d+s\)/g, ''));
+	if (!pass && report && exists(report)) {
+		const prev = fs.readFileSync(report, 'utf8');
+		if (prev.match(/^Defect: (\S+)/m)?.[1] === defect && !prev.includes(`Key: ${key}`)) repeat = Number(prev.match(/^Repeats: (\d+)/m)?.[1] ?? 0) + 1;
+	}
 	const summary = `${pass ? 'PASS' : 'FAIL'} — ${steps.join(', ')} in ${Math.round((Date.now() - t0) / 1000)}s${described.length ? `; not run (described, not commands): ${described.join(', ')}` : ''}`;
-	const text = `${summary}\n${lines.join('\n')}`;
+	const text = `${summary}\n${lines.join('\n')}${repeat ? `\nSAME FAILURE as the previous run (${repeat + 1} runs in a row) although the code changed — don't try the same fix again: change the approach, or stop and report it as blocked.` : ''}`;
 	if (report) {
 		const z = (n) => String(n).padStart(2, '0'); const d = new Date();
-		write(report, `# Check ${id}\n${summary}\nAt: ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}   Folder: ${dir}\nKey: ${key}\n\n${lines.join('\n')}\n`);
+		write(report, `# Check ${id}\n${summary}\nAt: ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}   Folder: ${dir}\nKey: ${key}\n${defect ? `Defect: ${defect}\nRepeats: ${repeat}\n` : ''}\n${lines.join('\n')}\n`);
 	}
 	console.log(text);
 	if (!pass) process.exitCode = 1;
@@ -605,6 +613,77 @@ async function cmdCost(args) {
 	console.log(`${id}: ${k(tk.io ?? 0)} in+out (${k(tk.out ?? 0)} output), ${k(tk.cache ?? 0)} cache reads${tk.sessions ? `, ${tk.sessions} session(s)` : ''}`);
 }
 
+// ---------- guard: hard limits enforced by Claude Code, not by the prompt ----------
+// Deny rules in the main checkout's .claude/settings.local.json. Only the rules this tool wrote are ever removed or changed.
+const PROTECTED_BRANCHES = ['main', 'master', 'develop', 'development', 'staging', 'production'];
+function guardRules(cfg) {
+	if (cfg.guard?.enabled === false) return [];
+	const rules = [];
+	const branches = [...new Set([cfg.git?.base, cfg.pr?.defaultTarget, ...(cfg.guard?.protectedBranches ?? PROTECTED_BRANCHES)].filter(Boolean))];
+	for (const b of branches) rules.push(`Bash(git push * ${b})`, `Bash(git push *:${b})`);
+	rules.push('Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git push * --force)', 'Bash(git push * -f)');
+	rules.push('Bash(gh pr merge *)', 'Bash(glab mr merge *)', 'Bash(az repos pr update * --status completed*)', 'Bash(az repos pr update * --auto-complete true*)');
+	for (const g of cfg.copyIgnored ?? []) {
+		const p = g.startsWith('/') ? `.${g}` : `./${g.replace(/^\.\//, '')}`;
+		rules.push(`Read(${p})`, `Edit(${p})`);
+	}
+	rules.push(`Read(~/.swf/auth/**)`, `Edit(~/.swf/auth/**)`);
+	for (const r of cfg.guard?.deny ?? []) rules.push(r);
+	return [...new Set(rules)];
+}
+function applyGuard(root, cfg, previous, dry) {
+	const claude = (cfg.agents ?? ['claude']).includes('claude');
+	const rules = claude ? guardRules(cfg) : [];
+	const gd = gitCommonDir(root);
+	const main = gd && path.basename(gd) === '.git' ? path.dirname(gd) : root;
+	const file = path.join(main, '.claude', 'settings.local.json');
+	let settings = {};
+	if (exists(file)) {
+		try { settings = readJson(file); } catch { console.log(`  guard: ${file} is not valid JSON — left as it is`); return previous; }
+	}
+	const deny = settings.permissions?.deny ?? [];
+	const kept = deny.filter((r) => !previous.includes(r) || rules.includes(r));
+	const next = [...kept, ...rules.filter((r) => !kept.includes(r))];
+	const changed = next.length !== deny.length || next.some((r, i) => r !== deny[i]);
+	if (changed && !dry) {
+		settings.permissions = { ...(settings.permissions ?? {}), deny: next };
+		if (!next.length) delete settings.permissions.deny;
+		write(file, JSON.stringify(settings, null, '\t') + '\n');
+	}
+	if (changed) console.log(`  guard  ${rules.length} deny rule(s) in .claude/settings.local.json (pushes to ${[...new Set([cfg.git?.base, cfg.pr?.defaultTarget].filter(Boolean))].join(', ') || 'base'}, force-push, PR merges, local secret files)`);
+	return rules;
+}
+// ---------- review stamp: is the review about the code as it is now? ----------
+function cmdReview(args) {
+	const [id, action = 'status'] = args._;
+	if (!id) die('usage: swf review <id> [stamp|status]');
+	const { main, dir: notes } = notesDir(args);
+	const note = findNote(notes, id);
+	const wt = note ? parseNote(fs.readFileSync(note, 'utf8')).worktree : '';
+	const dir = wt && !/^(-|none|—)$/.test(wt) ? path.resolve(main, expand(wt)) : projectRoot(process.cwd());
+	const files = exists(notes) ? fs.readdirSync(notes).filter((f) => f.startsWith(`${id}.review-`) && f.endsWith('.md')) : [];
+	if (!files.length) return console.log(`none — no review for ${id} yet`);
+	const fp = exists(dir) ? fingerprint(dir) : null;
+	if (action === 'stamp') {
+		for (const f of files) {
+			const p = path.join(notes, f);
+			const t = fs.readFileSync(p, 'utf8').replace(/\n?Reviewed-code: .*$/m, '');
+			fs.writeFileSync(p, `${t.replace(/\s*$/, '')}\nReviewed-code: ${fp}\n`);
+		}
+		return console.log(`stamped ${files.length} review(s) of ${id} with the current code`);
+	}
+	const out = files.map((f) => {
+		const t = fs.readFileSync(path.join(notes, f), 'utf8');
+		const role = f.slice(`${id}.review-`.length, -3);
+		const verdict = t.match(/^Verdict:\s*(\S+)/m)?.[1] ?? '?';
+		const at = t.match(/^Reviewed-code: (.*)$/m)?.[1];
+		return { role, verdict, state: !at ? 'unstamped' : at === fp ? 'current' : 'stale' };
+	});
+	const stale = out.filter((o) => o.state !== 'current');
+	console.log(`${stale.length ? 'stale' : 'current'} — ${out.map((o) => `${o.role} ${o.verdict} (${o.state === 'current' ? 'current code' : o.state === 'stale' ? 'code changed since' : 'not stamped'})`).join(', ')}`);
+	if (stale.length) process.exitCode = 1;
+}
+
 // ---------- today ----------
 function cmdToday(args) {
 	const date = typeof args.date === 'string' ? args.date : undefined;
@@ -653,6 +732,7 @@ try {
 		case 'track': cmdTrack(args); break;
 		case 'auto': cmdAuto(args); break;
 		case 'cost': await cmdCost(args); break;
+		case 'review': cmdReview(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
 		case 'init': cmdInit(args); break;
@@ -677,6 +757,7 @@ try {
                                  quick | standard | full, from the files and words of the item
   auto <id>                      ok | no — may the item run without you (/swf-run)
   cost <id>                      tokens the item has used (Claude Code sessions)
+  review <id> [stamp|status]     stamp the review files with the current code / is the review about the code as it is now
   map [status|stamp]             project map freshness (.swf/map, written by the swf-map skill)
   note <id> [--status s] [--step "4 — build"] [--pr url]  show or set a task note's header (Updated is set for you)
   notes sync [--dry-run]         close notes whose branch or PR is already merged

@@ -9,6 +9,7 @@ It has no server, no account, no telemetry and no dependencies. Nothing is sent 
 - Trackers and code hosts are reached only through **your** tools and sign-ins (`gh`, `glab`, `az`, `acli`, MCP servers). software-factory never asks for, stores or prints tokens or passwords.
 - The `swf` CLI runs `git`, the check commands **you** put in `.swf/config.json`, and those tools. Treat the config like any script in your repository: a check command is executed as written.
 - The optional dashboard listens on `127.0.0.1` only, accepts requests only for `localhost` / `127.0.0.1`, reads your progress notes and agent transcripts, and writes only to progress notes (status changes and answers you make on the board).
+- In Claude Code, `swf update` also adds deny rules to `.claude/settings.local.json`: no pushes to protected branches, no force-push, no PR merges, no reading or editing your local secret files ([docs/config.md](docs/config.md#guard--limits-enforced-by-claude-code)). They are enforced by Claude Code itself, not by the prompt — but they match commands as written, so they are a second line of defence, not a sandbox.
 - The visual check's saved browser sign-in (`~/.swf/auth/<project>.json`) stays in your home folder, outside the repository. Delete it at any time.
 
 ## Your responsibility

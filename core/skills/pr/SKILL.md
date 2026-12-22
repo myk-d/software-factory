@@ -24,7 +24,7 @@ Create a pull request for the current branch. Arguments: **$ARGUMENTS**
 
 ## 2. Sanity check
 
-- No `/task-review` on this branch in this session → offer it (code review only, unless I ask for more).
+- **Review:** `node {{swfBin}} review <id>` — `none` → offer `/task-review` (code review only, unless I ask for more); `stale` → the code changed after the review: say which roles, offer a re-review of the changes; `current` → fine.
 - **Tests:** the diff must include added/updated tests for the changed behavior ([tests.md](tests.md)); none and not pure markup/CSS → stop and offer to write them. Run the touched test classes plus those covering the changed code — all green before pushing.
 {{#checks.build}}- **Checks:** `node {{swfBin}} check <id>` (build{{#checks.format}}, format{{/checks.format}}, test suite) — `PASS` (or `PASS — cached`: nothing changed since the last green run) before pushing; red → stop and show the failing lines. Checks it reports as not runnable → run them by hand: build `{{checks.build}}`{{#checks.format}}; format `{{checks.format}}`{{/checks.format}}.
 {{/checks.build}}{{#each checks.extra}}- {{.}}

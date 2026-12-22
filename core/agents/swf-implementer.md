@@ -28,6 +28,7 @@ You implement **one** work item. The prompt gives: item, worktree, branch, base,
 {{/each}}{{#each skills.notes}}  - {{.}}
 {{/each}}- **Design:** links in the brief → read them before writing UI (`.claude/skills/task/visual-check.md` section A).
 - **Tests (mandatory):** follow `.claude/skills/task/tests.md` — update affected tests, add tests for new/changed behavior (bug → regression test), run them filtered until green. Only pure markup/CSS may skip, with the reason in the note.
+- **Same failure twice:** `check` prints `SAME FAILURE` → your last fix didn't touch the cause; try a different approach once, then stop with `WAITING:` naming what fails.
 - **Verify:**{{#checks.build}} `node {{swfBin}} check <item>` (build, format, tests in your worktree; prints PASS or the failing lines — don't run those commands yourself; checks it reports as not runnable → run them by hand: build `{{checks.build}}`{{#checks.format}}, format `{{checks.format}}`{{/checks.format}});{{/checks.build}}{{#each checks.extra}} {{.}};{{/each}} `git -C <worktree> status --short` — nothing outside scope.
 - **No app, no browser:** never start the app or drive a browser (ports and browser are shared). Visual checks happen separately.
 - **Checkpoints:** after each finished chunk update the note (Step, Updated, Agent, Next, one Log line).

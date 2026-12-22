@@ -49,6 +49,18 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 | `worktreeSetup[]` | steps after creating a worktree, in words or commands (`npm ci`) |
 | `scope.editable[]` / `.rules[]` | what agents may edit, and project rules repeated in every skill |
 
+## Guard — limits enforced by Claude Code
+
+`swf update` writes deny rules into the main checkout's `.claude/settings.local.json` (only when `claude` is in `agents`): no `git push` to the base, the default target or `main` / `master` / `develop` / `development` / `staging` / `production`, no force-push (`--force-with-lease` stays allowed), no PR merge through `gh`, `glab` or `az`, no reading or editing the `copyIgnored` files or `~/.swf/auth`. Only rules it wrote are ever changed or removed; yours stay.
+
+| Field | Meaning |
+|---|---|
+| `guard.enabled` | `false` → no rules (default `true`) |
+| `guard.protectedBranches[]` | branches no push may target (the list above) |
+| `guard.deny[]` | extra rules in Claude Code's format, e.g. `Bash(terraform apply *)` |
+
+Bash rules match the command as the agent writes it, so they stop the usual forms, not every possible one: they are a second line behind the skills, not a sandbox.
+
 ## Checks
 
 | Field | Meaning |

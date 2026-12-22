@@ -49,6 +49,8 @@ Report file: <report file for this role>
 {{/subagents}}
 ## 3. Present and act
 
+- First `node {{swfBin}} review <id> stamp` — it ties the reports to the code they reviewed, so `/pr` can tell when the code changed afterwards.
+
 - Show each report as is (don't soften or drop findings). Disagree with one → add your note under it, marked as yours.
 - Ask which to fix (default: all Blocker/Major). Apply agreed fixes in the repo path following the project skills; build and run related tests.
 - Propose commits: {{git.commit}}. **Ask before committing.**

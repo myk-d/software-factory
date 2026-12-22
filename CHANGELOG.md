@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-22
+
+- Guard: in Claude Code, `swf update` writes deny rules into `.claude/settings.local.json` — no pushes to protected branches, no force-push, no PR merges, no reading or editing local secret files. Enforced by Claude Code, not by the prompt; only the rules swf wrote are ever changed. `guard` in the config turns it off or adds rules.
+- `swf check` calls out the same failure repeated after a code change, so the agent changes its approach or stops instead of spending attempts.
+- `swf review <id> stamp|status`: reviews are tied to the code they reviewed; `/pr` says when the code changed after the review.
+
 ## 0.3.1 — 2026-12-15
 
 - Windows: no more console windows flashing while a task runs — every git, check and browser call from the CLI and the dashboard starts hidden.

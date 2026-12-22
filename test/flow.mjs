@@ -58,8 +58,36 @@ try {
 	fs.writeFileSync(path.join(notes, 'T-1.questions.md'), '# Questions\n## Blocking — x\n1. What happens to old data?\n## To clarify\n');
 	expect(/blocking/.test(run('auto', 'T-1').out), 'auto: blocking BA questions → no');
 	expect(/no track/.test(run('auto', 'T-9').out + (fs.writeFileSync(path.join(notes, 'T-9.md'), '# T-9 — x\nStatus: planning\n\n## Next\n'), run('auto', 'T-9').out)), 'auto: no track → no');
+
+	// guard: deny rules in .claude/settings.local.json, the user's own rules untouched
+	const settings = path.join(repo, '.claude', 'settings.local.json');
+	fs.mkdirSync(path.dirname(settings), { recursive: true });
+	fs.writeFileSync(settings, JSON.stringify({ permissions: { deny: ['Bash(rm -rf *)'], allow: ['Bash(npm test)'] } }));
+	expect(run('update').ok, 'update runs');
+	let deny = JSON.parse(fs.readFileSync(settings, 'utf8')).permissions.deny;
+	expect(deny.includes('Bash(rm -rf *)') && deny.includes('Bash(gh pr merge *)') && deny.includes('Bash(git push * main)') && deny.includes('Read(./.env)'), 'guard: rules added, own rule kept: ' + deny.join(' '));
+	const cfgFile = path.join(repo, '.swf', 'config.json');
+	fs.writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')), guard: { enabled: false } }));
+	run('update');
+	deny = JSON.parse(fs.readFileSync(settings, 'utf8')).permissions.deny ?? [];
+	expect(deny.length === 1 && deny[0] === 'Bash(rm -rf *)', 'guard: disabling removes only our rules: ' + deny.join(' '));
+
+	// review stamp: current until the code changes
+	fs.writeFileSync(path.join(notes, 'T-1.review-code.md'), '# Review T-1 — code\nVerdict: PASS\n');
+	expect(/^none/.test(run('review', 'T-2').out), 'review: none for an item without reviews');
+	run('review', 'T-1', 'stamp');
+	expect(/^current/.test(run('review', 'T-1').out), 'review: current after stamp');
+	fs.writeFileSync(path.join(wt, 'after-review.txt'), 'z');
+	expect(/^stale/.test(run('review', 'T-1').out), 'review: stale after a code change');
+
+	// the same failure twice after a code change
+	fs.writeFileSync(path.join(wt, 'broken'), '');
+	run('check', 'T-1');
+	fs.writeFileSync(path.join(wt, 'attempt.txt'), '1');
+	expect(/SAME FAILURE/.test(run('check', 'T-1').out), 'check: same failure is called out');
+	fs.rmSync(path.join(wt, 'broken'));
 } finally {
 	fs.rmSync(tmp, { recursive: true, force: true });
 }
 if (fail.length) { console.error('FAIL flow:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('ok flow — worktree, track, review gate, auto');
+console.log('ok flow — worktree, track, review gate, auto, guard, review stamp, same failure');
