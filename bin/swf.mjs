@@ -362,7 +362,7 @@ function cmdNotes(args) {
 }
 
 // ---------- main ----------
-const VALUE_FLAGS = ['at', 'until', 'max', 'limit', 'slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
+const VALUE_FLAGS = ['item', 'last', 'at', 'until', 'max', 'limit', 'slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
 // ---------- project map ----------
 // Written by the swf-map skill into <main>/.swf/map (local, git-excluded with .swf/); the CLI only says
 // what is stale and records the commit the map describes.
@@ -477,9 +477,18 @@ function cmdCheck(args) {
 	const text = `${summary}\n${lines.join('\n')}${repeat ? `\nSAME FAILURE as the previous run (${repeat + 1} runs in a row) although the code changed — don't try the same fix again: change the approach, or stop and report it as blocked.` : ''}`;
 	if (report) {
 		const z = (n) => String(n).padStart(2, '0'); const d = new Date();
-		write(report, `# Check ${id}\n${summary}\nAt: ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}   Folder: ${dir}\nKey: ${key}\n${defect ? `Defect: ${defect}\nRepeats: ${repeat}\n` : ''}\n${lines.join('\n')}\n`);
+		// Failures stay on record after a green run: a pass after failures says so, and a pass on a re-run with no code
+		// change is called flaky — the PR must say it, not hide it.
+		const prevText = exists(report) ? fs.readFileSync(report, 'utf8') : '';
+		const hist = (prevText.split(/^## History\n/m)[1] ?? '').split('\n').filter((l) => l.startsWith('- '));
+		const prevFail = /^FAIL/m.test(prevText.split('\n').slice(0, 3).join('\n'));
+		if (prevText && (prevFail || hist.length)) hist.push(`- ${prevText.match(/^At: (\S+ \S+)/m)?.[1] ?? '?'} ${prevFail ? `FAIL ${prevText.split('\n').filter((l) => /^FAIL \w/.test(l)).map((l) => l.split(' (')[0].slice(5)).join(', ')}` : 'PASS'}${prevText.includes(`Key: ${key}`) ? ' (same code)' : ''}`);
+		const fails = hist.filter((l) => / FAIL /.test(l));
+		if (pass && fails.length) lines.push(prevFail && prevText.includes(`Key: ${key}`) ? 'FLAKY: passed on a re-run with no code change after a failure — say so in the PR, with the failure; don\'t call it green' : `Recovered after ${fails.length} failed run(s) — see History; name the failures and what fixed them in the PR`);
+		write(report, `# Check ${id}\n${summary}\nAt: ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}   Folder: ${dir}\nKey: ${key}\n${defect ? `Defect: ${defect}\nRepeats: ${repeat}\n` : ''}\n${lines.join('\n')}\n${hist.length ? `\n## History\n${hist.slice(-10).join('\n')}\n` : ''}`);
 	}
 	console.log(text);
+	if (pass && /^(FLAKY|Recovered)/.test(lines.at(-1) ?? '')) console.log(lines.at(-1));
 	if (!pass) process.exitCode = 1;
 }
 
@@ -718,6 +727,101 @@ async function cmdNight(args) {
 	die('usage: swf night add|remove|status|run|schedule');
 }
 
+
+// ---------- scoped rules: rule files with a one-line requirement and the files it covers ----------
+// <dir>/*.md|*.mdc with frontmatter `description`, `globs` (comma-separated) and `alwaysApply`. Agents read the
+// descriptions of the rules covering their files and open a rule body only when the description doesn't settle it.
+function readRules(dir, cfg) {
+	const out = [];
+	for (const d of cfg.rules?.dirs ?? ['.swf/rules', 'rules', '.cursor/rules', '.claude/rules']) {
+		const abs = path.join(dir, d);
+		if (!exists(abs) || !fs.statSync(abs).isDirectory()) continue;
+		for (const f of fs.readdirSync(abs).filter((x) => /\.mdc?$/.test(x) && x.toLowerCase() !== 'readme.md').sort()) {
+			const text = fs.readFileSync(path.join(abs, f), 'utf8');
+			const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
+			if (!fm) continue;
+			const val = (k) => fm.match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
+			const description = val('description').replace(/^>-?\s*$/, '') || fm.match(/^description:\s*>-?\s*\n((?:\s+.+\n?)+)/m)?.[1]?.replace(/\s+/g, ' ').trim() || '';
+			const globs = val('globs').split(',').map((g) => g.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+			out.push({ file: path.join(d, f).split(path.sep).join('/'), description, globs, always: /^true$/i.test(val('alwaysApply')) });
+		}
+	}
+	return out;
+}
+function changedFiles(dir, base) {
+	const g = (...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+	const mb = base ? g('merge-base', base, 'HEAD').trim() : '';
+	return [...new Set([...(mb ? g('diff', '--name-only', mb) : g('diff', '--name-only', 'HEAD')).split('\n'), ...g('ls-files', '--others', '--exclude-standard').split('\n')].filter(Boolean))];
+}
+function cmdRules(args) {
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const id = args._[0];
+	let dir = main, base = cfg.git?.base ? `${cfg.git?.remote ?? 'origin'}/${cfg.git.base}` : '';
+	if (id) {
+		const note = findNote(notes, id);
+		const n = note ? parseNote(fs.readFileSync(note, 'utf8')) : {};
+		if (n.worktree && !/^(-|none|—)$/.test(n.worktree) && exists(path.resolve(main, expand(n.worktree)))) dir = path.resolve(main, expand(n.worktree));
+		if (n.base && !/^(-|none|—)$/.test(n.base)) base = n.base;
+	}
+	const rules = readRules(dir, cfg);
+	if (!rules.length) return console.log(`no rules — none in ${(cfg.rules?.dirs ?? ['.swf/rules', 'rules', '.cursor/rules', '.claude/rules']).join(', ')}`);
+	const files = typeof args.files === 'string' ? args.files.split(',').map((f) => f.trim()).filter(Boolean) : id ? changedFiles(dir, base) : null;
+	const hit = files ? rules.filter((r) => r.always || r.globs.some((g) => { const re = globToRegex(g); return files.some((f) => re.test(f)); })) : rules;
+	if (!hit.length) return console.log(`none — no rule covers ${files.length} file(s)`);
+	for (const r of hit) console.log(`${r.file} — ${r.description || '(no description: read the rule)'}${r.always ? ' [always]' : ''}`);
+}
+
+// ---------- stop check: does the evidence back the reason an item stopped? ----------
+function stopDoubts(main, notes, id, cfg) {
+	const note = findNote(notes, id);
+	if (!note) return ['no note'];
+	const text = fs.readFileSync(note, 'utf8');
+	const n = parseNote(text);
+	const doubts = [];
+	const wt = n.worktree && !/^(-|none|—)$/.test(n.worktree) ? path.resolve(main, expand(n.worktree)) : null;
+	const git = (...a) => { try { return execFileSync('git', ['-C', wt ?? main, ...a], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+	if (n.status === 'review') {
+		const g = gateState(main, notes, id, cfg);
+		if (!g.ok) doubts.push(`in review but ${g.why}`);
+		const base = n.base && !/^(-|none|—)$/.test(n.base) ? n.base : cfg.git?.base;
+		if (wt && base && git('rev-list', '--count', `${base}..HEAD`) === '0' && !git('status', '--porcelain')) doubts.push(`in review but no commits on the branch since ${base}`);
+		if (wt && git('status', '--porcelain')) doubts.push('in review with uncommitted changes in the worktree');
+	}
+	if (n.status === 'waiting' && !/WAITING:/i.test(text.split(/^## Next/m)[1] ?? '')) doubts.push('waiting, but Next has no WAITING: question');
+	if (n.status === 'blocked' && !(n.blockers?.length)) doubts.push('blocked, but Open questions / blockers names no one');
+	if (n.status === 'done' && !isMerged(main, n) && !/done without (a )?(pr|merge)/i.test(text)) doubts.push("done, but the branch isn't merged into the base");
+	if (/^\s*- ASSUMED:/m.test(text) && !['waiting', 'blocked'].includes(n.status) && !/^## Decisions/m.test(text)) doubts.push('ASSUMED lines outside Decisions & assumptions');
+	return doubts;
+}
+function cmdStopCheck(args) {
+	const id = args._[0] ?? die('usage: swf stop-check <id>');
+	const { main, dir: notes } = notesDir(args);
+	const d = stopDoubts(main, notes, id, loadConfig(main).cfg);
+	console.log(d.length ? `doubt — ${d.join('; ')}` : 'ok — the evidence backs the status');
+	if (d.length) process.exitCode = 1;
+}
+
+// ---------- friction box: agents note what made the tool itself hard to use ----------
+function cmdFeedback(args) {
+	const file = path.join(STATE_DIR, 'feedback.md');
+	const text = args._.join(' ').replace(/\s+/g, ' ').trim();
+	if (!text) {
+		const lines = exists(file) ? fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.startsWith('- ')) : [];
+		return console.log(lines.slice(-Number(args.last ?? 20)).join('\n') || `no feedback yet (${file})`);
+	}
+	if (text.length > 600) die('feedback: one or two sentences (≤ 600 characters)');
+	if (FEEDBACK_SECRET.some((re) => re.test(text))) die('feedback: looks like it contains a secret — leave it out');
+	let project = '';
+	try { project = path.basename(notesDir(args).main); } catch {}
+	const z = (n) => String(n).padStart(2, '0'); const d = new Date();
+	fs.mkdirSync(STATE_DIR, { recursive: true });
+	if (!exists(file)) fs.writeFileSync(file, '# Friction notes — what made the factory itself hard to use\n\n');
+	fs.appendFileSync(file, `- ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())} · ${project || '—'}${args.item ? ` · ${args.item}` : ''} · ${text}\n`);
+	console.log(`noted in ${file}`);
+}
+const FEEDBACK_SECRET = [/\b(sk|pk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY/, /\b(password|passwd|secret|token)\s*[:=]\s*\S{6,}/i, /AKIA[0-9A-Z]{16}/];
+
 // ---------- today ----------
 function cmdToday(args) {
 	const date = typeof args.date === 'string' ? args.date : undefined;
@@ -768,6 +872,9 @@ try {
 		case 'cost': await cmdCost(args); break;
 		case 'review': cmdReview(args); break;
 		case 'night': await cmdNight(args); break;
+		case 'rules': cmdRules(args); break;
+		case 'stop-check': cmdStopCheck(args); break;
+		case 'feedback': cmdFeedback(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
 		case 'init': cmdInit(args); break;
@@ -797,6 +904,9 @@ try {
   note <id> [--status s] [--step "4 — build"] [--pr url]  show or set a task note's header (Updated is set for you)
   notes sync [--dry-run]         close notes whose branch or PR is already merged
   today [--date YYYY-MM-DD] [--project dir]  the day's summary for a standup across projects
+  rules [<id>] [--files a,b]     the scoped rules covering the item's changed files (or the given ones): one-line requirement each
+  stop-check <id>                ok | doubt — does the evidence back the item's status (review, waiting, blocked, done)
+  feedback ["<text>"] [--item id]  note friction with the factory itself (~/.swf/feedback.md); no text → the last notes
   night add <id…> | remove <id…|--all> | status    the queue for the night run and last night's results
   night run [--all] [--until 07:00] [--max n] [--limit 65] [--dry-run]
                                  run the queued items one by one with Claude Code, unattended: branch, commits, checks, reviews — no push, no PR

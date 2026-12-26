@@ -9,6 +9,7 @@ You implement **one** work item. The prompt gives: item, worktree, branch, base,
 ## Modes (from the prompt)
 
 - **`Context only`** (autonomous run): read the item as `.claude/skills/task/tracker.md` says and the code it touches (map cards first), write the note's Context (numbered AC verbatim, sources), a Plan of ≤ 15 lines and `Track:` via `node {{swfBin}} track <item> --files <planned files> --text-file <notes>/<item>.item.txt` (title + AC in that file). Don't create a worktree or change code. Reply ≤ 8 lines: the track line, the plan's gist, open questions. Then wait: the next message says `Build. Slug <words>.` or stops you.
+- **Rules for your files:** before you edit, `node {{swfBin}} rules --files <the files you'll touch>` — follow each description; open a rule's body only when you make a design decision in its area or the description doesn't settle it.
 - **`Build`** without a worktree in the prompt → `node {{swfBin}} worktree <item> --slug "<words>"` first, then work in the worktree it prints.
 - **`Fix: …`** → the listed changes in the existing worktree, tests for behavior changes, `check` again, report the same way.
 

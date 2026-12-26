@@ -310,7 +310,7 @@ function render() {
 			const [label, cls] = OUT[i.outcome] || [i.outcome || '—', 'warn']
 			const why = i.outcome === 'parked' ? i.waiting : i.error ? i.error : [i.check && i.check.split(' — ')[0], ...(i.reviews || [])].filter(Boolean).join(' · ')
 			return `<div class="n-item"><span class="id" data-open="${esc(k)}::${esc(i.id)}">${esc(i.id)}</span><span class="chip ${cls}">${label}</span>
-				<span class="why">${esc(why || i.title || '')}</span>${i.assumed ? `<span class="chip warn" title="Choices made instead of asking you (ASSUMED in the note) — your answers may change the approach">${i.assumed} assumed</span>` : ''}<span class="chip">${i.minutes ?? '?'} min${i.cost ? ` · $${i.cost.toFixed(2)}` : ''}</span>
+				<span class="why">${esc(why || i.title || '')}</span>${i.doubt ? `<span class="chip bad" title="Doubt: the evidence doesn't back the status — ${esc(i.doubt)}">doubt</span>` : ''}${i.assumed ? `<span class="chip warn" title="Choices made instead of asking you (ASSUMED in the note) — your answers may change the approach">${i.assumed} assumed</span>` : ''}<span class="chip">${i.minutes ?? '?'} min${i.cost ? ` · $${i.cost.toFixed(2)}` : ''}</span>
 				${i.session ? `<button class="btn" data-resume="${esc(k)}|${esc(i.session)}" title="Reopen the same Claude Code session and continue together">Resume session</button>` : ''}
 				${i.outcome !== 'ready' ? `<button class="btn" data-night-add="${esc(k)}|${esc(i.id)}">Another night</button>` : ''}</div>`
 		}).join('')

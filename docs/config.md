@@ -61,6 +61,12 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 
 Bash rules match the command as the agent writes it, so they stop the usual forms, not every possible one: they are a second line behind the skills, not a sandbox.
 
+## Rules
+
+| Field | Meaning |
+|---|---|
+| `rules.dirs[]` | where `swf rules` looks for rule files (default `.swf/rules`, `rules`, `.cursor/rules`, `.claude/rules`) |
+
 ## Night runs
 
 | Field | Meaning |

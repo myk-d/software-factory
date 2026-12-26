@@ -49,6 +49,9 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 | `swf worktree <id> --slug …` | branch from your pattern, worktree, local config files copied (never printed); reuses existing ones |
 | `swf track <id> --files …` | `quick`, `standard` or `full` from cheap signals (file count, risky paths and words) — how much ceremony the item gets |
 | `swf night add <id…>` / `status` / `run` / `schedule` | night runs: queue items in the evening, review the results in the morning — see below |
+| `swf rules [<id>] [--files a,b]` | the scoped rules covering the item's changed files, one-line requirement each. Rules are `*.md` / `*.mdc` files with `description`, `globs` and `alwaysApply` in `.swf/rules`, `rules`, `.cursor/rules` or `.claude/rules`. The builder reads them before editing; the code review checks the diff against them |
+| `swf stop-check <id>` | `ok` / `doubt — reasons`: does the evidence back the item's status (review without a green check or commits, waiting without a question, done without a merge). Agents run it before leaving an item; doubts show in the night report |
+| `swf feedback ["text"]` | agents note what made the factory itself hard to use (`~/.swf/feedback.md`); no text → the latest notes |
 | `swf auto <id>` | `ok` / `no — reasons`: may `/swf-run` take the item without you |
 | `swf cost <id>` | tokens the item has used so far |
 | `swf check <id>` | format, build, tests in the item's worktree → `PASS` or the failing lines (`<id>.check.md`); cached per code state |

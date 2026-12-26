@@ -101,6 +101,7 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
 {{/docs.prChecklist}}- `--review` given → run the reviewers exactly as `/task-review` does (clean-context agents, only identifiers in the prompt), show the report, ask which findings to fix.
 - Summarize: branch, worktree, changed files, contract changes, tests + results, visual check (or "not run" + reason), review result (or "not run — `/task-review` available"), open questions. Checkpoint: `node {{swfBin}} note <id> --step "7 — finish"`, `Lock: free`, Next = `/pr` from the worktree. **Not `done`** — `/pr` sets `review`, the merge sets `done`.
 - Propose logical commit(s): {{git.commit}}. **Ask before committing.** Don't push — tell me to run `/pr` from inside the worktree.
+- **Before you leave the item** (in review, parked, done): `node {{swfBin}} stop-check <id>` — `doubt — …` → fix the evidence or the status first.
 - Don't remove the worktree/branch unless I ask.
 - Last lines: `node {{swfBin}} cost <id>` (one line: tokens so far) and a suggestion to `/clear` before the next item — a fresh session is the cheapest start.
 
@@ -124,6 +125,7 @@ Follow [tests.md](tests.md): update affected tests, add tests for new/changed be
    - table: ID / title / type / branch / base / wave / depends on / overlaps with;
    - waves: wave 1 = no hard predecessors; at most `--max-parallel` agents at once, the rest queue;
    - base: independent → `{{git.remote}}/{{git.base}}`; hard-dependent → predecessor's branch (several → base on one, merge the others);
+   - one agent per item, but **merge** items into one agent when they touch the same files and nothing separates them (another owner or permission, output that can really run in parallel, a prerequisite, an independent review) — a list of IDs is not by itself a reason for several agents;
    - soft overlaps: per pair, parallel with coordination or serialize;
 {{#review.requirements}}   - per item: blocking questions for BA in full (others as a count) — propose holding items with blocking questions out of the first wave;
 {{/review.requirements}}   - ask: **may agents make local commits in their branches?** (never push). Without it, dependents get the predecessor's diff as a patch.

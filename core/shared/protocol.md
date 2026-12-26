@@ -62,6 +62,10 @@ before every question or wait (with `WAITING:` in Next, `Status: waiting`); righ
 At a checkpoint: update `Step`, `Status`, `Updated`, `Agent`; overwrite `Summary` and `Next`; keep `Open questions / blockers` current; append **one** Log line (≤ 120 chars);
 update the other sections only if they changed.
 
+## Friction with the factory itself
+
+A factory script, skill or instruction made the work materially harder — a command that failed or misled, missing context agents routinely need, an instruction that sent you the wrong way — and you can say how it could be better: `node {{swfBin}} feedback "<what happened, where, the improvement>" --item <id>`. Then carry on; don't mention it unless I ask. At most three per session, one per root cause. Not for the project's own bugs; never secrets, code, personal data or blame.
+
 ## Lock
 
 - Starting or resuming work → `Lock: <tool> <now>`. Finishing, waiting for the user, or stopping → `Lock: free`.

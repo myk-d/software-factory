@@ -30,7 +30,7 @@ const status = id === 'A-1' ? 'review' : 'waiting';
 fs.writeFileSync(${JSON.stringify(notes)} + '/' + id + '.md', '# ' + id + ' — thing\\nRun: auto\\nStatus: ' + status + '\\nStep: 7 — finish\\nUpdated: 2026-12-26 03:00\\nLock: free\\n\\n## Decisions & assumptions\\n- ASSUMED: rounding? → 2 decimals — if instead none: change the formatter\\n\\n## Next\\n' + (status === 'waiting' ? 'WAITING: which currency?\\n' : ''));
 e({ type: 'result', subtype: 'success', is_error: false, result: 'done ' + id, total_cost_usd: 1.25, num_turns: 30, session_id: 'sess-' + id });
 `);
-	fs.writeFileSync(path.join(repo, '.swf', 'config.json'), JSON.stringify({ tracker: { type: 'markdown' }, vcs: { type: 'github', repo: 'o/app' }, paths: { notes }, night: { claude: fake, until: '23:59' } }));
+	fs.writeFileSync(path.join(repo, '.swf', 'config.json'), JSON.stringify({ tracker: { type: 'markdown' }, vcs: { type: 'github', repo: 'o/app' }, paths: { notes }, checks: { commands: { test: 'node -e 0' } }, night: { claude: fake, until: '23:59' } }));
 	const run = (...a) => {
 		try { return { ok: true, out: execFileSync('node', [bin, ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SWF_STATE_DIR: tmp } }).trim() }; }
 		catch (e) { return { ok: false, out: `${e.stdout}${e.stderr}`.trim() }; }
@@ -53,6 +53,7 @@ e({ type: 'result', subtype: 'success', is_error: false, result: 'done ' + id, t
 	const a1 = fs.readFileSync(path.join(notes, 'A-1.md'), 'utf8');
 	expect(/## Night runs\n### .* — ready\ndone A-1/.test(a1), 'note A-1: the agent report kept: ' + a1);
 	expect(rep.items[1].assumed === 1, 'report: assumptions counted');
+	expect(rep.items.find((i) => i.id === 'A-1').doubt?.includes('in review but'), 'report: stop-check doubt on a review without a green check: ' + JSON.stringify(rep.items.find((i) => i.id === 'A-1').doubt));
 	expect(/Session: sess-A-1/.test(a1.split('\n\n')[0]) && /\[night\] ready, \d+ min, session sess-A-1/.test(a1), 'note A-1: session and night log line: ' + a1);
 	const b2 = fs.readFileSync(path.join(notes, 'B-2.md'), 'utf8');
 	expect(/NIGHT RUN CUT OFF .*weekly limit 70% ≥ 65%.*\/task-continue B-2/.test(b2) && /Status: waiting/.test(b2), 'note B-2: written although the run was cut off, with where to continue: ' + b2);

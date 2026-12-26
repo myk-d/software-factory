@@ -86,8 +86,32 @@ try {
 	fs.writeFileSync(path.join(wt, 'attempt.txt'), '1');
 	expect(/SAME FAILURE/.test(run('check', 'T-1').out), 'check: same failure is called out');
 	fs.rmSync(path.join(wt, 'broken'));
+
+	// a green run after failures keeps them on record
+	expect(/Recovered after \d+ failed run/.test(run('check', 'T-1').out), 'check: recovery after failures is named');
+	expect(/## History\n- .* FAIL test/.test(fs.readFileSync(path.join(notes, 'T-1.check.md'), 'utf8')), 'check: history kept in the report');
+
+	// scoped rules
+	fs.mkdirSync(path.join(repo, 'rules'), { recursive: true });
+	fs.writeFileSync(path.join(repo, 'rules', 'api.mdc'), '---\ndescription: Every API route checks access and logs mutations.\nglobs: "src/api/**,server/routes/**"\nalwaysApply: false\n---\nbody\n');
+	fs.writeFileSync(path.join(repo, 'rules', 'pr.md'), '---\ndescription: Keep files under 1000 lines or say why.\nalwaysApply: true\n---\n');
+	let rr = run('rules', '--files', 'src/api/users.ts');
+	expect(/rules\/api\.mdc — Every API route/.test(rr.out) && /\[always\]/.test(rr.out), 'rules: matching and always rules: ' + rr.out);
+	rr = run('rules', '--files', 'docs/x.md');
+	expect(!/api\.mdc/.test(rr.out) && /pr\.md/.test(rr.out), 'rules: unrelated file gets only the always rule: ' + rr.out);
+
+	// stop check
+	fs.writeFileSync(path.join(notes, 'T-7.md'), '# T-7 — x\nStatus: waiting\nStep: 2 — plan\nUpdated: 2026-12-26 10:00\nLock: free\n\n## Next\nsomething\n');
+	expect(/^doubt — waiting, but Next has no WAITING/.test(run('stop-check', 'T-7').out), 'stop-check: parked without a question');
+	fs.writeFileSync(path.join(notes, 'T-7.md'), '# T-7 — x\nStatus: waiting\nStep: 2 — plan\nUpdated: 2026-12-26 10:00\nLock: free\n\n## Next\nWAITING: which unit?\n');
+	expect(/^ok/.test(run('stop-check', 'T-7').out), 'stop-check: parked with a question is ok');
+
+	// friction notes
+	expect(run('feedback', 'check', 'timed', 'out', 'on', 'a', 'cold', 'npm', 'cache', '--item', 'T-1').ok, 'feedback: noted');
+	expect(/cold npm cache/.test(run('feedback').out), 'feedback: listed');
+	expect(!run('feedback', 'token=abcdef123456').ok, 'feedback: secret refused');
 } finally {
 	fs.rmSync(tmp, { recursive: true, force: true });
 }
 if (fail.length) { console.error('FAIL flow:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('ok flow — worktree, track, review gate, auto, guard, review stamp, same failure');
+console.log('ok flow — worktree, track, review gate, auto, guard, review stamp, same failure, failure history, rules, stop-check, feedback');

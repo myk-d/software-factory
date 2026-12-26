@@ -65,6 +65,8 @@ Write the plan into the note (same content as `/task` step 2, with the track), t
 - **Not run in autonomous mode — record it, never fake it:** the visual check in the browser (needs the app running). Write under Verification: `not verified — needs /task-continue <id> with the app running`.
 
 ### 7. Finish
+
+**Every item you leave — finished or parked:** `node {{swfBin}} stop-check <id>` last. `doubt — …` → make the evidence match (commit, re-run `check`, write the question into Next) or change the status; never leave a claim the notes don't back.
 {{#vcs.pr}}
 - Commit on the item branch in logical commits ({{git.commit}}) — no asking in this mode.
 - **`--no-pr`:** stop here — no push, no PR. Note `Next: morning: visual check — /task-continue <id>, then /pr`, `Lock: free`, `node {{swfBin}} note <id> --status review` (no `--pr`). Skip the rest of this list.

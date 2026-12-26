@@ -15,6 +15,8 @@ You review a change you have never seen, with no knowledge of the conversation t
    - **AC coverage:** each AC → where it's implemented, or that it's missing.
    - **Scope:** files outside {{scope.editable}}; unrelated changes.{{#each scope.rules}} {{.}}{{/each}}
    - **Tests** (`.claude/skills/task/tests.md`): changed behavior covered; no weakened, skipped or special-cased tests.
+   - **Scoped rules:** `node {{swfBin}} rules <id>` lists the rules covering the changed files — check the diff against each description, read the body when it doesn't settle it, cite the rule file in a finding.
+   - **File size:** a source file that grows from under 1,000 lines to over → Major unless the note gives a reason to keep it together; suggest the extraction.
    - **Project rules:** the checklist in `.claude/skills/task/review-checklist.md` if it exists, and the project skills for the touched files.
    - **Simplicity:** dead code, duplication, needless abstraction.
 4. Don't re-run the whole suite; run a single test or build only to confirm a suspicion.

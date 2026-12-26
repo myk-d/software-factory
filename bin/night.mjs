@@ -303,9 +303,12 @@ export async function runNight(projects, args = {}) {
 					: r.isError || r.exit ? 'failed'
 					: after.status === 'no note' ? 'no note'
 					: 'unfinished';
-				rep.items.push({ id, outcome, ...after, session: r.session, minutes: Math.round((Date.now() - t0) / 6e4), cost: r.cost, turns: r.turns, exit: r.exit, error: r.startError || (r.isError ? r.result : null), summary: r.isError ? null : r.result?.split('\n').slice(-12).join('\n'), log: path.relative(p.notes, logFile), resumed: !!r.resumed });
-				say(`  ${id}: ${outcome}${after.status ? ` (${after.status})` : ''}, ${Math.round((Date.now() - t0) / 6e4)} min${limitText(limits)}`);
 				if (!r.startError) recordInNote(p.notes, id, { outcome, r, after, minutes: Math.round((Date.now() - t0) / 6e4), log: path.relative(p.notes, logFile) });
+				// Does the evidence back how the item stopped? (the CLI's stop-check; process.argv[1] is the CLI here)
+				const sc = spawnSync(process.execPath, [process.argv[1], 'stop-check', id, '--project', p.root], { encoding: 'utf8', windowsHide: true });
+				const doubt = /^doubt — /.test(sc.stdout ?? '') ? sc.stdout.trim().slice(8) : null;
+				rep.items.push({ id, outcome, doubt, ...after, session: r.session, minutes: Math.round((Date.now() - t0) / 6e4), cost: r.cost, turns: r.turns, exit: r.exit, error: r.startError || (r.isError ? r.result : null), summary: r.isError ? null : r.result?.split('\n').slice(-12).join('\n'), log: path.relative(p.notes, logFile), resumed: !!r.resumed });
+				say(`  ${id}: ${outcome}${after.status ? ` (${after.status})` : ''}, ${Math.round((Date.now() - t0) / 6e4)} min${limitText(limits)}`);
 				// Processed items leave the queue; one that never started stays for the next night.
 				if (!r.startError) queueRemove(p.notes, [id]);
 				rep.limits = limits;

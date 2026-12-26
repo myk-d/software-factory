@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — 2026-12-26
+
+- `swf rules`: scoped rule files (`description`, `globs`, `alwaysApply`) matched against the item's changed files. The builder reads the matching descriptions before editing and the code review checks against them.
+- `swf check` keeps failures on record. The report has a History section, a pass after failures says `Recovered after …`, and a pass on a re-run with no code change says `FLAKY`. `/pr` names the failures and what fixed them.
+- `swf stop-check`: before an item is left in review, parked or done, the evidence must back the status. Doubts show in the night report.
+- `swf feedback`: agents note friction with the factory itself in `~/.swf/feedback.md`.
+- Code review flags a source file that grows past 1,000 lines without a reason. Multi mode merges items that share files and have nothing separating them.
+
 ## 0.5.0 — 2026-12-26
 
 - Night runs: `swf night add|remove|status|run|schedule`. Queued items run overnight with Claude Code in print mode, one process per item, ending on their branch without a push or PR. The run stops at the 5-hour (90%) or weekly (65%) plan limit. `schedule` uses cron, or Windows Task Scheduler with wake-to-run. The dashboard has a Night panel with resume and re-queue actions.

@@ -36,7 +36,8 @@ Create a pull request for the current branch. Arguments: **$ARGUMENTS**
 - Title: `{{pr.title}}`.
 {{#pr.template}}- **Description = the PR template, filled in.** Read `{{pr.template}}` fresh every run. Keep every heading, item and link of the template in order.{{#docs.prChecklist}} Its checklist is explained in `{{docs.prChecklist}}` — read that too.{{/docs.prChecklist}}
 {{/pr.template}}{{^pr.template}}- Description: what and why (1–3 sentences), grouped bullets of the main changes, short "How to test" tied to the AC, tests added/updated.
-{{/pr.template}}- Fill it following [pr-rules.md](pr-rules.md). Tick a checklist item only when it's really verified; not applicable → leave unticked and append ` — N/A: <reason>`; applies but not satisfied → don't tick, stop and tell me before creating.
+{{/pr.template}}- **Failures stay visible:** `<id>.check.md` says `Recovered after …` or `FLAKY` → the description names the earlier failures (its History) and what fixed them; flaky → say it passed on a re-run without a code change. A green retry is not an explanation.
+- Fill it following [pr-rules.md](pr-rules.md). Tick a checklist item only when it's really verified; not applicable → leave unticked and append ` — N/A: <reason>`; applies but not satisfied → don't tick, stop and tell me before creating.
 {{#pr.noAiMention}}- No mention of AI/Claude/agents, no "Generated with" footer.
 {{/pr.noAiMention}}- Show: source → **target**, title, the filled description, draft or not (`--draft`), checklist items left unticked and why. Ask for confirmation.
 

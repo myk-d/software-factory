@@ -9,3 +9,4 @@ Generic — replace with a project file via `docs.reviewChecklist` in `.swf/conf
 - No secrets, debug output or commented-out code.
 - New behavior covered by tests; no weakened or skipped tests.
 - Names and structure follow the surrounding code.
+- No source file grows past 1,000 lines without a stated reason to keep it together.
