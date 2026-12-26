@@ -289,7 +289,10 @@ export async function runNight(projects, args = {}) {
 				say(`  ${id}: start${before.hasNote ? ` (note: ${before.status}, step ${before.step})` : ''}`);
 				const t0 = Date.now();
 				const logFile = path.join(logs, `${stamp(started)}-${id}.jsonl`);
-				let r = await runClaude({ s, cwd: p.root, prompt, logFile });
+				const cur = path.join(STATE_DIR, 'night.current.json');
+				fs.writeFileSync(cur, JSON.stringify({ project: p.root, id, pid: process.pid, started: new Date().toISOString() }));
+				let r;
+				try { r = await runClaude({ s, cwd: p.root, prompt, logFile }); } finally { fs.rmSync(cur, { force: true }); }
 				if (r.limit) limits = r.limit;
 				// Exited at once without a session: Claude Code didn't really start (not signed in, bad flag) — keep the queue.
 				if (!r.startError && !r.session && r.exit) r.startError = `claude exited with ${r.exit} before starting a session — see ${path.relative(p.notes, logFile)}`;

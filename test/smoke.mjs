@@ -134,6 +134,23 @@ if (failed) process.exit(1);
 	const sync = fx('notes', 'sync');
 	if (!/closed APP-7/.test(sync) || /APP-8/.test(sync)) fail.push('notes sync ADO: ' + sync);
 	if (!/closed APP-6/.test(sync) || !/Status: done/.test(fs.readFileSync(path.join(notes, 'APP-6.md'), 'utf8'))) fail.push('notes sync did not close the merged note: ' + sync);
+	// Antigravity writes header fields separated by one space, with a blank line after the title.
+	fs.writeFileSync(path.join(notes, 'APP-10.md'), `# APP-10 — Night item\n\nRun: auto Status: review\nStep: 7 — finish Updated: ${stamp(5)} Agent: claude (auto)\nBranch: feature/APP-10 Worktree: ../app-worktrees/APP-10 Base: main\nLock: free\n\n## Next\nmorning: visual check\n`);
+	const { setNoteFields } = await import(path.join(home, 'bin', 'dashboard.mjs'));
+	setNoteFields(path.join(notes, 'APP-10.md'), { fields: { Session: 'NIGHT1' } });
+	const n10 = fs.readFileSync(path.join(notes, 'APP-10.md'), 'utf8').split('\n');
+	if (n10[1] !== '' || n10.indexOf('Session: NIGHT1') !== 6) fail.push('new header field not placed after the fields: ' + n10.slice(0, 8).join(' | '));
+	fs.writeFileSync(path.join(notes, '12345.md'), note('12345', 'in-progress', 4));
+	fs.writeFileSync(path.join(claude, 'u.jsonl'), [
+		JSON.stringify({ type: 'assistant', sessionId: 'NIGHT1', timestamp: at, cwd: proj, gitBranch: 'main', message: { id: 'n1', model: 'm', usage: { input_tokens: 7, output_tokens: 3 } } }),
+		JSON.stringify({ type: 'user', sessionId: 'S12', timestamp: at, cwd: proj, message: { role: 'user', content: '<command-name>/task</command-name>\n<command-args>12345</command-args>' } }),
+		JSON.stringify({ type: 'assistant', sessionId: 'S12', timestamp: at, cwd: proj, gitBranch: 'main', message: { id: 'n2', model: 'm', usage: { input_tokens: 20, output_tokens: 5 } } }),
+	].join('\n') + '\n');
+	const by3 = Object.fromEntries(buildState().tasks.map((t) => [t.id, t]));
+	if (by3['APP-10']?.branch !== 'feature/APP-10' || by3['APP-10'].worktree !== '../app-worktrees/APP-10') fail.push(`single-space header fields: ${by3['APP-10']?.branch} / ${by3['APP-10']?.worktree}`);
+	if (by3['APP-10']?.col !== 'ready') fail.push(`review without a PR not in ready: ${by3['APP-10']?.col}`);
+	if (by3['APP-10']?.tokens.io !== 10) fail.push(`night session tokens: ${by3['APP-10']?.tokens.io}`);
+	if (by3['12345']?.tokens.io !== 25) fail.push(`numeric ID tokens: ${by3['12345']?.tokens.io}`);
 	if (fail.length) { console.error('dashboard:\n' + fail.join('\n')); process.exitCode = 1; }
 	else console.log(`ok dashboard — ${st.tasks.length} tasks`);
 	fs.rmSync(root, { recursive: true, force: true });

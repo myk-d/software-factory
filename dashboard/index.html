@@ -191,6 +191,7 @@ const COLUMNS = [
 	{ key: 'tests', label: 'Tests', who: 'step 5' },
 	{ key: 'verify', label: 'Verify', who: 'step 6 · checks / visual' },
 	{ key: 'finish', label: 'Finish', who: 'step 7 · commit / PR' },
+	{ key: 'ready', label: 'Ready to review', who: 'no PR · check → /pr', hideEmpty: true },
 	{ key: 'review', label: 'In review', who: 'PR waits for merge' },
 	{ key: 'human', label: 'Waiting on you', who: 'you', cls: 'human' },
 	{ key: 'paused', label: 'Paused', who: 'limit? resume', cls: 'paused', hideEmpty: true },
@@ -246,6 +247,7 @@ function card(t) {
 		t.agent ? `<span>${esc(t.agent)}</span>` : '',
 		t.track ? `<span title=\"track\">${esc(t.track)}</span>` : '',
 		t.run === 'auto' ? '<span title="/swf-run">auto</span>' : '',
+		t.night ? '<span title="swf night is on it right now">night · now</span>' : '',
 		`<span title="updated">${ago(t.updated)}</span>`,
 		t.tokens.io ? `<span title="input + output + cache writes (Claude Code); in brackets: cache reads, cheap">${tok(t.tokens.io)} tok <span class="cache">(${tok(t.tokens.cache)})</span></span>` : '',
 	].join('')
@@ -254,6 +256,7 @@ function card(t) {
 		? `<div class="hint">Branch ${esc(t.branch)} is already in the base — the "Close merged" button below closes the note.</div>`
 		: human
 		? `<div class="hint">${esc(t.waiting || (t.status === 'blocked' ? 'Blocked — see the note' : 'Waiting for your answer'))}<span class="cmd">${cont}</span></div>`
+		: t.col === 'ready' ? `<div class="hint">Committed on its branch, no PR yet. Visual check and the rest:<span class="cmd">${cont}</span> then <span class="cmd">/pr</span></div>`
 		: t.stale ? `<div class="hint">No note update for ${ago(t.lock?.at || t.updated)} — usage limit? Resume in another agent:<span class="cmd">${cont}</span></div>` : ''
 	return `<article class="card ${t.live ? 'live' : ''} ${human ? 'human' : ''} ${t.stale && !human && !t.merged ? 'stale' : ''} ${t.col === 'done' ? 'done' : ''}" data-task="${esc(taskKey(t))}" tabindex="0">
 		<div class="top">${t.live ? '<span class="pulse" title="working"></span>' : ''}<span class="id">${esc(t.id)}</span>${flag}</div>

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-26
+
+- Dashboard: header fields separated by a single space (as Antigravity writes them) are read correctly. Branch, worktree and base no longer run together.
+- Dashboard: an item in `review` without a PR (e.g. after a night run) goes to a new "Ready to review" column, with the next steps on the card.
+- Dashboard: tokens of a night session are counted to its item through the note's `Session:` field, and numeric work item IDs (Azure DevOps) are recognised in task commands. The item a night run is on now shows as live, never as paused.
+- `swf dashboard --ensure` replaces an older running version after an update. The open tab reconnects and no new tab opens.
+- New header fields go after the existing ones, even when a blank line follows the title.
+
 ## 0.6.0 — 2026-12-26
 
 - `swf rules`: scoped rule files (`description`, `globs`, `alwaysApply`) matched against the item's changed files. The builder reads the matching descriptions before editing and the code review checks against them.

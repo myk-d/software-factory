@@ -4,12 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 
 export const STATE_DIR = process.env.SWF_STATE_DIR || path.join(os.homedir(), '.swf');
 const REGISTRY = path.join(STATE_DIR, 'projects.json');
 const TRANSCRIPTS = process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects');
 const STALE_LOCK_MIN = 30;
+const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version; } catch { return '?'; } })();
 const DONE_DAYS = 14;
 const USAGE_DAYS = 7;
 
@@ -31,7 +33,10 @@ export function registerProject(entry) {
 
 // ---------- notes ----------
 const SIBLING = /\.(brief|check|questions|qa|item|review-[\w-]+)\.md$/;
-const field = (line, key) => line.match(new RegExp(`(?:^|\\s)${key}:\\s*(.+?)(?=\\s{2,}\\w[\\w ]*:|$)`))?.[1]?.trim();
+// Header fields share lines; the next field starts after 2+ spaces, or after one space when it is a known key.
+const HEADER_KEYS = 'Run|Status|Step|Updated|Agent|Branch|Worktree|Base|PR|Lock|Track|Session|Parent';
+const NEXT_FIELD = `(?=\\s{2,}\\w[\\w ]*:|\\s+(?:${HEADER_KEYS}):\\s|$)`;
+const field = (line, key) => line.match(new RegExp(`(?:^|\\s)${key}:\\s*(.+?)${NEXT_FIELD}`))?.[1]?.trim();
 const parseTime = (s) => {
 	const m = s?.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
 	return m ? new Date(`${m[1]}T${m[2]}:00`).getTime() : null;
@@ -77,6 +82,7 @@ export function parseNote(text) {
 		worktree: pick('Worktree') ?? '',
 		base: pick('Base') ?? '',
 		track: pick('Track')?.toLowerCase() ?? '',
+		session: pick('Session')?.match(/^[\w-]+/)?.[0] ?? '',
 		lock: /^free/i.test(lock) ? null : { tool: lock.split(/\s+/)[0], at: parseTime(lock) },
 		next,
 		summary: summary.slice(0, 400),
@@ -182,7 +188,7 @@ function readUsage(since) {
 						const text = typeof d.message?.content === 'string' ? d.message.content : (d.message?.content ?? []).map((b) => b.text ?? '').join('\n');
 						const m = text.match(TASK_CMD);
 						// A task command, or a typed message that names task IDs ("continue ALM-29 and ALM-30").
-						const ids = m ? m[2].split(/[\s,]+/).filter((x) => /^[A-Za-z][\w-]*-\d+$/.test(x)) : d.isMeta || text.startsWith('<') ? [] : text.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) ?? [];
+						const ids = m ? m[2].split(/[\s,]+/).filter((x) => /^(?:[A-Za-z][\w-]*-)?\d+$/.test(x) && !/^\d{1,2}$/.test(x)) : d.isMeta || text.startsWith('<') ? [] : text.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) ?? [];
 						if (m || ids.length) c.markers.push({ sid: d.sessionId ?? p, t: Date.parse(d.timestamp) || 0, ids: [...new Set(ids)] });
 					} catch {}
 					continue;
@@ -238,11 +244,12 @@ export const FREEING = ['waiting', 'blocked', 'review', 'done'];
 export function setNoteFields(file, { status, step, lock, pr, fields = {} }) {
 	let lines = fs.readFileSync(file, 'utf8').split('\n');
 	const set = (key, value, after) => {
-		const re = new RegExp(`(^|\\s)${key}:\\s*.+?(?=\\s{2,}\\w[\\w ]*:|$)`);
+		const re = new RegExp(`(^|\\s)${key}:\\s*.+?${NEXT_FIELD}`);
 		const i = lines.slice(0, 16).findIndex((l) => re.test(l));
 		if (i >= 0) return void (lines[i] = lines[i].replace(re, `$1${key}: ${value}`));
 		// a new field goes at the end of the header block (before the first blank line), so the header stays together
-		const end = lines.findIndex((l, j) => j > 0 && !l.trim());
+		const first = lines.findIndex((l, j) => j > 0 && /^\w[\w ]*:\s/.test(l));
+		const end = lines.findIndex((l, j) => j > Math.max(0, first) && !l.trim());
 		lines.splice(after === 'end' && end > 0 ? end : Math.min(after, end > 0 ? end : after), 0, `${key}: ${value}`);
 	};
 	if (status) set('Status', status, 1);
@@ -329,7 +336,7 @@ export function buildToday({ date, project } = {}) {
 			const today = t >= start && t < end;
 			const label = `${n.id} — ${n.title}`;
 			if (n.status === 'done' || isMerged(root, n)) { if (today) g.done.push(label); }
-			else if (n.status === 'review') g.review.push(`${label}${n.pr ? ` · ${n.pr}` : ''}`);
+			else if (n.status === 'review') g.review.push(`${label}${n.pr ? ` · ${n.pr}` : ' · no PR yet, ready to review'}`);
 			else if (n.status === 'waiting' || n.status === 'blocked' || n.waiting) g.human.push(`${label}${n.waiting ? ` — ${n.waiting.slice(0, 140)}` : n.blockers[0] ? ` — ${n.blockers[0].slice(0, 140)}` : ''}`);
 			else if (today) g.work.push(`${label} (step ${n.step || '—'}${n.stepName ? ` ${n.stepName}` : ''})`);
 		}
@@ -351,6 +358,17 @@ export function buildToday({ date, project } = {}) {
 }
 
 // ---------- state ----------
+// The item a night run is working on right now (bin/night.mjs writes it): live, never "paused".
+function nightCurrent(root, id) {
+	try {
+		const c = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'night.current.json'), 'utf8'));
+		if (c.project !== root || c.id !== id) return false;
+		process.kill(c.pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
 // Night runs: the queue and the latest report per project (bin/night.mjs). Loaded on first use: night.mjs imports this file.
 let nightMod = null;
 async function nightState(reg) {
@@ -393,7 +411,10 @@ export function buildState() {
 			for (const ev of usage) {
 				const c = norm(ev.cwd);
 				if (!(under(c, r) || under(c, wt) || under(c, wtDir))) continue;
-				if (ev.tasks) {
+				if (n.session && ev.sid === n.session) {
+					add(tok, ev);
+					claimed.add(ev.id);
+				} else if (ev.tasks) {
 					// The session said which task(s) it works on; a multi run's tokens are shared between its tasks.
 					// …only until the note was last updated: a long session moves on to other work without a new command.
 					if (!ev.tasks.includes(n.id) || ev.t > (n.updated ?? now) + STALE_LOCK_MIN * 6e4) continue;
@@ -407,11 +428,12 @@ export function buildState() {
 			}
 			const lockAge = n.lock?.at ? (now - n.lock.at) / 60000 : null;
 			// A finished step 7 waits for commit / PR, not for a resumed session: it is not "paused".
-			const stale = n.status === 'in-progress' && !(n.step >= 7 && !n.lock) && (n.lock ? lockAge > STALE_LOCK_MIN : (now - n.updated) / 60000 > STALE_LOCK_MIN);
+			const nightNow = nightCurrent(root, n.id);
+			const stale = !nightNow && n.status === 'in-progress' && !(n.step >= 7 && !n.lock) && (n.lock ? lockAge > STALE_LOCK_MIN : (now - n.updated) / 60000 > STALE_LOCK_MIN);
 			const merged = isMerged(root, n);
 			const col =
 				n.status === 'done' || merged ? 'done'
-				: n.status === 'review' ? 'review'
+				: n.status === 'review' ? (n.pr || n.links.length ? 'review' : 'ready')
 				: n.status === 'waiting' || n.status === 'blocked' || n.waiting ? 'human'
 				: stale ? 'paused'
 				: n.status === 'planning' || n.step <= 2 ? 'plan'
@@ -423,7 +445,7 @@ export function buildState() {
 			// In review without a green check on file: the gate was skipped (an older note, or --force).
 			const checkFile = path.join(p.notes, `${n.id}.check.md`);
 			const gateWarn = !!proj.checks && n.status === 'review' && !merged && !(fs.existsSync(checkFile) && /^PASS/m.test(fs.readFileSync(checkFile, 'utf8').slice(0, 400)));
-			tasks.push({ ...n, merged, gateWarn, project: proj.name, projectKey: root, profile: proj.profile, col, live: !!n.lock && !stale, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
+			tasks.push({ ...n, merged, gateWarn, project: proj.name, projectKey: root, profile: proj.profile, col, live: nightNow || (!!n.lock && !stale), night: nightNow, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
 		}
 		for (const ev of usage) {
 			const c = norm(ev.cwd);
@@ -451,7 +473,7 @@ export function startDashboard({ port = 4317, open = false, htmlFile }) {
 		const url = new URL(req.url, `http://${req.headers.host}`);
 		try {
 			if (url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(htmlFile));
-			if (url.pathname === '/api/ping') return send(res, 200, 'application/json', JSON.stringify({ app: 'dashboard', pid: process.pid }));
+			if (url.pathname === '/api/ping') return send(res, 200, 'application/json', JSON.stringify({ app: 'dashboard', pid: process.pid, version: VERSION }));
 			if (url.pathname === '/api/state') return nightState(readRegistry()).then((night) => send(res, 200, 'application/json', JSON.stringify({ ...buildState(), night })), (e) => send(res, 500, 'text/plain', e.message));
 			if (url.pathname === '/api/today') return send(res, 200, 'text/plain; charset=utf-8', buildToday({ project: url.searchParams.get('project') || undefined }));
 			if (req.method === 'POST' && url.pathname.startsWith('/api/action/')) return handleAction(req, res, url.pathname.slice(12), allowedHosts);
@@ -539,8 +561,12 @@ function openBrowser(url) {
 function probe(port, ms = 1500) {
 	return new Promise((resolve) => {
 		const req = http.get({ host: '127.0.0.1', port, path: '/api/ping', headers: { host: `localhost:${port}` }, timeout: ms }, (res) => {
-			res.resume();
-			resolve(res.statusCode === 200 ? 'ours' : 'busy');
+			let body = '';
+			res.on('data', (d) => (body += d));
+			res.on('end', () => {
+				if (res.statusCode !== 200) return resolve('busy');
+				try { const j = JSON.parse(body); probe.last = j; resolve(j.app === 'dashboard' ? 'ours' : 'busy'); } catch { resolve('busy'); }
+			});
 		});
 		req.on('timeout', () => { req.destroy(); resolve('busy'); });
 		req.on('error', (e) => resolve(e.code === 'ECONNREFUSED' ? 'free' : 'busy'));
@@ -551,7 +577,13 @@ function probe(port, ms = 1500) {
 // Already running → nothing. Not running → start it detached (outlives the agent session) and open the browser once.
 export async function ensureDashboard({ port = 4327, open = true, bin }) {
 	const url = `http://localhost:${port}`;
-	const state = await probe(port);
+	let state = await probe(port);
+	// An older version still running after an update: replace it (the open tab reconnects by itself, no new tab).
+	if (state === 'ours' && probe.last?.version !== VERSION && probe.last?.pid) {
+		try { process.kill(probe.last.pid); } catch {}
+		for (let i = 0; i < 20 && state !== 'free'; i++) { await new Promise((r) => setTimeout(r, 150)); state = await probe(port, 600); }
+		if (state === 'free') { open = false; console.log(`dashboard: restarting — ${probe.last.version ?? 'old'} → ${VERSION}`); }
+	}
 	// Anything already listening (ours, an older version, or a board that is busy) → never start a second one, never open another tab.
 	if (state !== 'free') return console.log(state === 'ours' ? `dashboard: already running → ${url}` : `dashboard: port ${port} is in use — not starting another`);
 	// Two tasks starting at the same moment: only the first one starts it.
