@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-26
+
+- Night runs: `swf night add|remove|status|run|schedule`. Queued items run overnight with Claude Code in print mode, one process per item, ending on their branch without a push or PR. The run stops at the 5-hour (90%) or weekly (65%) plan limit. `schedule` uses cron, or Windows Task Scheduler with wake-to-run. The dashboard has a Night panel with resume and re-queue actions.
+- The queue lasts one night. Items the run didn't reach are listed in the report, not rolled over, and items in progress by day are skipped.
+- `/swf-run --no-pr` and `--night`.
+- The note records the whole run: steps, decisions with alternatives, `ASSUMED:` answers to questions the agent didn't wait on, and the agent's closing report. Your answers are checked against the assumptions before work continues.
+
 ## 0.4.0 — 2026-12-22
 
 - Guard: in Claude Code, `swf update` writes deny rules into `.claude/settings.local.json` — no pushes to protected branches, no force-push, no PR merges, no reading or editing local secret files. Enforced by Claude Code, not by the prompt; only the rules swf wrote are ever changed. `guard` in the config turns it off or adds rules.

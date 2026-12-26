@@ -1,7 +1,7 @@
 ---
 name: swf-run
 description: Autonomous run — take the listed {{tracker.label}} work items one by one through /task without waiting for me between steps{{#vcs.pr}}, ending each in a draft PR{{/vcs.pr}}{{^vcs.pr}}, ending each in a local commit for me to review{{/vcs.pr}}; risky or unclear items are parked for me. Invoke only by name (/swf-run).
-argument-hint: <id> [<id> ...] [--max <n>]
+argument-hint: <id> [<id> ...] [--max <n>] [--no-pr] [--night]
 disable-model-invocation: true
 ---
 
@@ -14,6 +14,15 @@ Everything not overridden below follows the `/task` skill (`../task/SKILL.md`, s
 {{#dashboard.autoOpen}}
 First run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.port}}` (ignore its output and any failure).
 {{/dashboard.autoOpen}}
+{{#vcs.pr}}**`--no-pr`:** the item ends in commits on its branch — **no push, no PR**. I look at it first (visual check, `/task-continue <id>`) and open the PR myself with `/pr`.
+{{/vcs.pr}}**`--night`:** started by `swf night` — nobody is at the keyboard until morning. Don't start the dashboard. An item that already has a note (parked earlier, maybe answered: `ANSWER …` lines under Next) continues from the note's step with those answers — don't redo finished steps; still unanswered → leave it parked. The run can be cut off at any moment (usage limit, time): keep the note's Step, Next and Log current at every checkpoint, so `/task-continue <id>` can pick it up. `swf night` adds its own Log line, `Session:` and — when it cuts the run off — where to continue. Keep the report short: `swf night` collects the morning summary from the notes.
+
+**The note is the whole run, not just the result** — I read it before I answer, and my answers may change the approach:
+- every step done → a Log line; what was built and how → Summary, Files changed, Contracts, Tests, Verification;
+- every non-obvious choice → `Decisions & assumptions` with why and the rejected alternatives;
+- every question that came up: blocking → park with it; not blocking → don't wait, take the sensible default and write it as `ASSUMED: <question> → <answer> — if instead <other>: <what changes>`;
+- **answers (`ANSWER …` under Next) first:** compare them with every `ASSUMED:` line and with the plan. One contradicts what was done → re-plan before anything else: a Log line `re-plan: <what changes>`, update Plan and Decisions, rework the affected code (tests and `check` again).
+
 ## Limits
 
 - At most **{{auto.maxItems}}** items per run (`--max <n>` lowers it, never raises it above {{auto.maxItems}} without my explicit number). Extra IDs → list them in the report as "not started".
@@ -58,6 +67,7 @@ Write the plan into the note (same content as `/task` step 2, with the track), t
 ### 7. Finish
 {{#vcs.pr}}
 - Commit on the item branch in logical commits ({{git.commit}}) — no asking in this mode.
+- **`--no-pr`:** stop here — no push, no PR. Note `Next: morning: visual check — /task-continue <id>, then /pr`, `Lock: free`, `node {{swfBin}} note <id> --status review` (no `--pr`). Skip the rest of this list.
 - `git push -u {{git.remote}} <branch>` and open a **draft** PR following the `/pr` skill (`../pr/SKILL.md`) steps 1–4 with these differences: don't ask, target = `{{pr.defaultTarget}}` unless the item clearly stacks on another branch from this run, always `--draft`, no reviewers. The description says which checks ran and lists what's **not verified** (visual / manual) as unticked items.{{#tracker.sync}} Tracker sync for a created PR.{{/tracker.sync}}
 - Behind the target with conflicts → don't resolve them blindly: push the branch, skip the PR, park with the conflicting files.
 {{/vcs.pr}}{{^vcs.pr}}

@@ -29,6 +29,7 @@ Lock: <tool> <YYYY-MM-DD HH:mm> | free
 ## Contracts
 (components + parameters, services + signatures, endpoints + DTOs, resource keys, CSS classes/tokens, icons)
 ## Decisions & assumptions
+(one line each: `- <decision> — why; rejected: <alternatives>`. A choice made instead of asking: `- ASSUMED: <question> → <answer taken> — if instead <other answer>: <what changes in the approach>`. Never delete them: my answers are checked against them.)
 ## Open questions / blockers
 (one line each: `- <question or blocker> — waiting on <me | id | service>`; empty section = none. Keep it current: the dashboard shows it.)
 ## Tests (added / updated, what they cover)

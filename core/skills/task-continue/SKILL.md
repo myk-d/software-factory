@@ -18,7 +18,7 @@ Goal: pick up exactly where the last session stopped, spending as few tokens as 
 
 {{#dashboard.autoOpen}}First run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.port}}` (returns immediately; ignore its output and any failure).
 
-{{/dashboard.autoOpen}}1. **Read the note only**: header, Context, Plan, Next, the last ~10 Log lines; the rest only if needed. `Run: multi` notes keep Context in `<id>.brief.md` — read it only when the next step needs the AC or designs.
+{{/dashboard.autoOpen}}1. **Read the note only**: header, Context, Plan, Next, the last ~10 Log lines; the rest only if needed. `ANSWER …` lines under Next → compare them with the `ASSUMED:` lines in Decisions & assumptions and with the Plan; an answer that contradicts what was done → tell me what changes in the approach (re-plan, rework) before continuing. A `NIGHT RUN CUT OFF` line under Next → the night run stopped mid-step: first `git status` in the worktree, keep what's useful, then continue from that step. `[night]` Log lines name the session (`claude --resume <id>` reopens it) and its log in `<notes>/night/logs/`. `Run: multi` notes keep Context in `<id>.brief.md` — read it only when the next step needs the AC or designs.
 2. **Lock** ([protocol.md](protocol.md)): held by another tool and updated < 30 min ago → ask me before taking over.
 3. **Check the real state** — the limit may have hit between checkpoints:
    - `git -C <worktree> status --short`

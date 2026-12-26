@@ -48,6 +48,7 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 |---|---|
 | `swf worktree <id> --slug …` | branch from your pattern, worktree, local config files copied (never printed); reuses existing ones |
 | `swf track <id> --files …` | `quick`, `standard` or `full` from cheap signals (file count, risky paths and words) — how much ceremony the item gets |
+| `swf night add <id…>` / `status` / `run` / `schedule` | night runs: queue items in the evening, review the results in the morning — see below |
 | `swf auto <id>` | `ok` / `no — reasons`: may `/swf-run` take the item without you |
 | `swf cost <id>` | tokens the item has used so far |
 | `swf check <id>` | format, build, tests in the item's worktree → `PASS` or the failing lines (`<id>.check.md`); cached per code state |
@@ -65,6 +66,32 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 
 Every step writes to the item's progress note, so the work survives a usage limit, a crash or a switch to another agent.
 `/swf-run` follows the same path unattended: items with unclear requirements or risky changes are parked with a question for you, the rest end in **draft** pull requests.
+
+### Night runs
+
+Queue items in the evening; agents work through them overnight; you review in the morning.
+
+```
+swf night add 123 124 125        # or the "IDs → queue" field / "Tonight" button on the dashboard
+swf night schedule --at 23:00    # once per machine: cron, or Windows Task Scheduler with wake-to-run
+swf night status                 # queue, schedule, last night's results
+```
+
+- **Runs:** each item gets its own Claude Code process: `claude -p "/swf-run <id> --no-pr --night"`. That's the unattended run with a fresh context per item.
+- **No pull requests at night.** An item ends on its branch, with commits, a green `swf check`, a code review and status `review`. Nothing is pushed. In the morning: `/task-continue <id>` for the visual check, then `/pr`.
+- **Plan limits:** both usage windows of your plan come from Claude Code's stream, with percentage and reset time. When the 5-hour window reaches `night.fivePercent` (90) or the weekly one reaches `night.weekPercent` (65), everything stops at once, mid-item too.
+- **The queue is for one night.** Items the run didn't reach don't roll over, because you may pick them up by day. They're listed in the morning report as "not reached", with an "Another night" button. An item someone is working on (lock held, or touched in the last half hour) is skipped.
+- **Everything goes into the item's note** in the coordination folder, so a new session with `/task-continue <id>` picks it up. It's the whole run, not just the result:
+  - steps go in the Log;
+  - decisions are recorded with their reasons and the rejected alternatives;
+  - every question the agent didn't wait on is written as `ASSUMED: question → answer taken — if instead …: what changes`;
+  - the agent's closing report goes under `## Night runs`;
+  - a `[night]` Log line names the session (`claude --resume …`);
+  - a cut-off run leaves `NIGHT RUN CUT OFF` under Next, with the step to continue from.
+
+  Before continuing, the agent checks your answers against its assumptions. An answer that contradicts what was done means it re-plans and reworks first.
+- **Morning dashboard:** the Night panel shows the queue and, per item, the outcome (ready, waiting for you, failed, stopped by limit), the check and review verdicts, the number of assumptions, minutes, cost and the plan limits. "Resume session" copies `claude --resume …`, and "Another night" re-queues the item.
+- **Safety:** the guard deny rules apply: no pushes to protected branches, no PR merges, no secrets. Permission mode is `night.permissionMode` (default `auto`, where a classifier reviews each action). Where `auto` isn't available, use `acceptEdits` with `night.allowedTools`. The machine is kept awake while the run lasts, but a laptop must stay plugged in.
 
 ### Under the hood
 

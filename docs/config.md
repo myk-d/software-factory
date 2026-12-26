@@ -61,6 +61,18 @@ After any change run `swf update` (or ask the agent: `/swf-setup`).
 
 Bash rules match the command as the agent writes it, so they stop the usual forms, not every possible one: they are a second line behind the skills, not a sandbox.
 
+## Night runs
+
+| Field | Meaning |
+|---|---|
+| `night.until` | stop starting items after this time (default `07:00`) |
+| `night.maxItems` | items per night (default 6) |
+| `night.itemMinutes` | time limit per item (default 90) |
+| `night.fivePercent` / `night.weekPercent` | stop everything at this share of the plan's 5-hour (90) / weekly (65) usage window |
+| `night.permissionMode` | Claude Code permission mode for the night (default `auto`; or `acceptEdits` with `allowedTools`) |
+| `night.allowedTools[]` | passed as `--allowedTools`, e.g. `Bash(npm test *)` |
+| `night.model` / `night.claude` | model to use; path to `claude` if it isn't on `PATH` |
+
 ## Checks
 
 | Field | Meaning |

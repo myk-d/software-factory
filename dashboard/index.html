@@ -85,6 +85,17 @@
 	@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 	@media (prefers-reduced-motion: reduce) { .pulse, .st.now { animation: none !important; } }
 
+	.night { margin: 14px 28px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: grid; gap: 8px; font-size: 12.5px; }
+	.night:empty { display: none; }
+	.night .n-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); }
+	.night .n-head b { color: var(--text); }
+	.night .q { font-family: var(--mono); background: var(--card-2); padding: 1px 6px; border-radius: 4px; color: var(--text); }
+	.night .q button { background: none; border: 0; color: var(--faint); cursor: pointer; padding: 0 0 0 4px; }
+	.night .n-items { display: grid; gap: 4px; }
+	.night .n-item { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--card); border-radius: 6px; }
+	.night .n-item .id { font-family: var(--mono); cursor: pointer; }
+	.night .n-item .why { color: var(--muted); flex: 1; min-width: 200px; }
+	.night input { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 4px 8px; font: inherit; width: 220px; }
 	footer { padding: 0 28px 28px; display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
 	footer b { color: var(--text); font-weight: 600; }
 	footer .proj-usage { color: var(--faint); }
@@ -140,6 +151,7 @@
 	<button class="btn" data-today title="Copy the day summary for a standup (same as swf today)">Day summary</button>
 	<div class="status" id="status">connecting…</div>
 </header>
+<section class="night" id="night"></section>
 <main class="board" id="board"></main>
 <footer id="footer"></footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -157,6 +169,7 @@
 			<label>Status <select id="d-status"><option value="planning">planning</option><option value="in-progress">in-progress</option><option value="waiting">waiting</option><option value="blocked">blocked</option><option value="review">review</option><option value="done">done</option></select></label>
 			<button class="btn" data-act="status">Change</button>
 			<button class="btn" data-act="answer-open">Answer the agent</button>
+			<button class="btn" data-act="night" title="Add to the night run queue (swf night)">Tonight</button>
 		</div>
 		<div class="answer" id="d-answer">
 			<textarea id="d-answer-text" placeholder="Your answer to the agent's question — written to the note (Next); the agent reads it on /task-continue"></textarea>
@@ -286,12 +299,35 @@ function render() {
 		${perProject ? `<span class="proj-usage">7 days by project: ${perProject}${T.other.io ? ` · other ${tok(T.other.io)}` : ''}</span>` : ''}
 		<span class="proj-usage">other agents: activity only, no token counts</span>`
 
-	const html = filters + board + footer
+	const OUT = { ready: ['ready to review', 'ok'], parked: ['waiting for you', 'bad'], failed: ['failed', 'bad'], unfinished: ['unfinished', 'warn'], 'no note': ['not started', 'warn'], 'stopped by limit': ['stopped by limit', 'warn'], 'not started': ['not reached', 'warn'], 'skipped: in progress': ['skipped — you were on it', 'warn'] }
+	const when = (ms) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+	const nightHtml = Object.entries(state.night || {}).filter(([k]) => !filter || k === filter).map(([k, n]) => {
+		const name = state.projects.find((p) => p.key === k)?.name ?? k
+		const r = n.last
+		const L = r?.limits || {}
+		const lim = [L.five?.percent != null && `5h <b>${L.five.percent}%</b>${L.five.resetsAt ? ` (until ${when(L.five.resetsAt)})` : ''}`, L.week?.percent != null && `week <b>${L.week.percent}%</b>${L.week.resetsAt ? ` (resets ${when(L.week.resetsAt)})` : ''}`].filter(Boolean).map((x) => ` · limit ${x}`).join('')
+		const items = (r?.items || []).map((i) => {
+			const [label, cls] = OUT[i.outcome] || [i.outcome || '—', 'warn']
+			const why = i.outcome === 'parked' ? i.waiting : i.error ? i.error : [i.check && i.check.split(' — ')[0], ...(i.reviews || [])].filter(Boolean).join(' · ')
+			return `<div class="n-item"><span class="id" data-open="${esc(k)}::${esc(i.id)}">${esc(i.id)}</span><span class="chip ${cls}">${label}</span>
+				<span class="why">${esc(why || i.title || '')}</span>${i.assumed ? `<span class="chip warn" title="Choices made instead of asking you (ASSUMED in the note) — your answers may change the approach">${i.assumed} assumed</span>` : ''}<span class="chip">${i.minutes ?? '?'} min${i.cost ? ` · $${i.cost.toFixed(2)}` : ''}</span>
+				${i.session ? `<button class="btn" data-resume="${esc(k)}|${esc(i.session)}" title="Reopen the same Claude Code session and continue together">Resume session</button>` : ''}
+				${i.outcome !== 'ready' ? `<button class="btn" data-night-add="${esc(k)}|${esc(i.id)}">Another night</button>` : ''}</div>`
+		}).join('')
+		return `<div class="n-head"><b>Night · ${esc(name)}</b>
+			<span>queue: ${n.queue.map((id) => `<span class="q">${esc(id)}<button data-night-rm="${esc(k)}|${esc(id)}" title="Remove">×</button></span>`).join(' ') || '—'}</span>
+			<input data-night-input="${esc(k)}" placeholder="IDs, space-separated → queue">
+			${r ? `<span>last night: ${when(Date.parse(r.started))}–${r.ended ? when(Date.parse(r.ended)).split(' ').pop() : '…'}, ${r.items.length} items${r.stoppedBy ? `, stopped: ${esc(r.stoppedBy)}` : ''}${lim}</span>` : ''}</div>
+			${items ? `<div class="n-items">${items}</div>` : ''}`
+	}).join('')
+
+	const html = filters + nightHtml + board + footer
 	if (html !== lastHtml) {
 		lastHtml = html
 		$('filters').innerHTML = filters
 		$('board').innerHTML = state.projects.length ? board : `<div class="empty" style="grid-column:1/-1">No projects yet. Run <code>swf update</code> in a project and it shows up here.</div>`
 		$('footer').innerHTML = footer
+		if (!document.activeElement?.matches?.('[data-night-input]')) $('night').innerHTML = nightHtml
 	}
 	const pending = state.tasks.filter((t) => t.col === 'human').length
 	document.title = pending ? `(${pending}) software-factory` : 'software-factory'
@@ -381,6 +417,21 @@ document.addEventListener('click', (e) => {
 		})
 		return
 	}
+	const op = e.target.closest('[data-open]')
+	if (op) { if (state.tasks.some((t) => taskKey(t) === op.dataset.open)) openTask(op.dataset.open); else toast('No note yet'); return }
+	const rs = e.target.closest('[data-resume]')
+	if (rs) {
+		const [root, sid] = rs.dataset.resume.split('|')
+		const cmd = `cd "${root}" && claude --resume ${sid}`
+		navigator.clipboard.writeText(cmd).then(() => toast('Copied — paste it into a terminal'), () => toast(cmd))
+		return
+	}
+	const na = e.target.closest('[data-night-add],[data-night-rm]')
+	if (na) {
+		const [project, id] = (na.dataset.nightAdd || na.dataset.nightRm).split('|')
+		post(na.dataset.nightAdd ? 'night-add' : 'night-remove', { project, id }).then((r) => toast(`Night queue: ${r.queue.join(', ') || 'empty'}`))
+		return
+	}
 	const sync = e.target.closest('[data-sync]')
 	if (sync) post('sync', { project: sync.dataset.sync }).then((r) => toast(r.closed.length ? `Closed: ${r.closed.join(', ')}` : 'No open notes with merged branches'))
 })
@@ -409,6 +460,8 @@ async function doAction(act) {
 		await post('status', { ...base, status: $('d-status').value }); toast(`${t.id}: ${$('d-status').value}`)
 	} else if (act === 'answer-open') {
 		$('d-answer').classList.add('on'); $('d-answer-text').focus()
+	} else if (act === 'night') {
+		const r = await post('night-add', base); toast(`Night queue: ${r.queue.join(', ')}`)
 	} else if (act === 'answer-close') {
 		$('d-answer').classList.remove('on')
 	} else if (act === 'answer') {
@@ -419,7 +472,17 @@ async function doAction(act) {
 		toast('Saved. Resume the task: /task-continue ' + t.id)
 	}
 }
-document.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', async (e) => {
+	const ni = e.target.closest?.('[data-night-input]')
+	if (ni && e.key === 'Enter') {
+		const ids = ni.value.split(/[\s,]+/).filter(Boolean)
+		let r
+		for (const id of ids) r = await post('night-add', { project: ni.dataset.nightInput, id })
+		ni.value = ''; ni.blur()
+		if (r) toast(`Night queue: ${r.queue.join(', ')}`)
+		lastHtml = ''; render()
+		return
+	}
 	if (e.key === 'Escape') return closeDrawer()
 	const c = e.target.closest?.('[data-task]')
 	if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTask(c.dataset.task) }

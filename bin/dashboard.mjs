@@ -351,6 +351,20 @@ export function buildToday({ date, project } = {}) {
 }
 
 // ---------- state ----------
+// Night runs: the queue and the latest report per project (bin/night.mjs). Loaded on first use: night.mjs imports this file.
+let nightMod = null;
+async function nightState(reg) {
+	nightMod ??= await import('./night.mjs');
+	const out = {};
+	for (const [root, p] of Object.entries(reg.projects)) {
+		if (!p.notes || !fs.existsSync(root)) continue;
+		const queue = nightMod.readQueue(p.notes);
+		const last = nightMod.lastReport(p.notes);
+		if (queue.length || last) out[root] = { queue, last };
+	}
+	return out;
+}
+
 export function buildState() {
 	const reg = readRegistry();
 	const now = Date.now();
@@ -438,7 +452,7 @@ export function startDashboard({ port = 4317, open = false, htmlFile }) {
 		try {
 			if (url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(htmlFile));
 			if (url.pathname === '/api/ping') return send(res, 200, 'application/json', JSON.stringify({ app: 'dashboard', pid: process.pid }));
-			if (url.pathname === '/api/state') return send(res, 200, 'application/json', JSON.stringify(buildState()));
+			if (url.pathname === '/api/state') return nightState(readRegistry()).then((night) => send(res, 200, 'application/json', JSON.stringify({ ...buildState(), night })), (e) => send(res, 500, 'text/plain', e.message));
 			if (url.pathname === '/api/today') return send(res, 200, 'text/plain; charset=utf-8', buildToday({ project: url.searchParams.get('project') || undefined }));
 			if (req.method === 'POST' && url.pathname.startsWith('/api/action/')) return handleAction(req, res, url.pathname.slice(12), allowedHosts);
 			if (url.pathname === '/api/file') {
@@ -496,6 +510,11 @@ async function handleAction(req, res, action, hosts) {
 	}
 	const id = String(body.id ?? '');
 	if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) return send(res, 400, 'text/plain', 'bad id');
+	if (action === 'night-add' || action === 'night-remove') {
+		nightMod ??= await import('./night.mjs');
+		const queue = action === 'night-add' ? nightMod.queueAdd(proj.notes, [id]).queue : nightMod.queueRemove(proj.notes, [id]);
+		return reply({ queue });
+	}
 	const file = path.join(proj.notes, `${id}.md`);
 	if (!fs.existsSync(file)) return send(res, 404, 'text/plain', 'no note');
 	if (action === 'status') {

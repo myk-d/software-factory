@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import * as night from './night.mjs';
 import { registerProject, startDashboard, ensureDashboard, parseNote, isMerged, setNoteFields, NOTE_STATUSES as STATUSES, FREEING, buildToday, STATE_DIR } from './dashboard.mjs';
 
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -361,7 +362,7 @@ function cmdNotes(args) {
 }
 
 // ---------- main ----------
-const VALUE_FLAGS = ['slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
+const VALUE_FLAGS = ['at', 'until', 'max', 'limit', 'slug', 'base', 'files', 'text-file', 'tracker', 'vcs', 'agents', 'base', 'status', 'step', 'pr', 'only', 'path', 'date', 'project', 'from', 'port'];
 // ---------- project map ----------
 // Written by the swf-map skill into <main>/.swf/map (local, git-excluded with .swf/); the CLI only says
 // what is stale and records the commit the map describes.
@@ -684,6 +685,39 @@ function cmdReview(args) {
 	if (stale.length) process.exitCode = 1;
 }
 
+// ---------- night: unattended runs from a queue ----------
+async function cmdNight(args) {
+	const [sub = 'status', ...ids] = args._;
+	if (sub === 'schedule') return console.log(night.schedule({ at: args.at ?? '23:00', remove: !!args.remove, bin: BIN, dry: !!args['dry-run'] }));
+	if (sub === 'run' && args.all) {
+		const list = night.queuedProjects().map((p) => ({ ...p, cfg: loadConfig(p.root).cfg }));
+		if (!list.length) return console.log('night: nothing queued in any project');
+		await night.runNight(list, args);
+		return;
+	}
+	const { main, dir } = notesDir(args);
+	if (sub === 'add') {
+		if (!ids.length) die('usage: swf night add <id> [<id> ...]');
+		const { added, queue } = night.queueAdd(dir, ids);
+		return console.log(`queued ${added.length ? added.join(', ') : 'nothing new'} — tonight: ${queue.join(', ')}`);
+	}
+	if (sub === 'remove') return console.log(`queue: ${night.queueRemove(dir, args.all ? 'all' : ids).join(', ') || 'empty'}`);
+	if (sub === 'run') { await night.runNight([{ root: main, notes: dir, cfg: loadConfig(main).cfg }], args); return; }
+	if (sub === 'status') {
+		const s = night.nightSettings(loadConfig(main).cfg, args);
+		const q = night.readQueue(dir);
+		const sch = night.scheduled();
+		console.log(`queue: ${q.join(', ') || 'empty'}`);
+		console.log(`schedule: ${sch ?? 'none — swf night schedule --at 23:00'}; until ${s.until}, at most ${s.maxItems} items, stop at 5h ${s.fivePercent}% / week ${s.weekPercent}%, permission mode ${s.permissionMode}`);
+		const r = night.lastReport(dir);
+		if (!r) return console.log('last night: no runs yet');
+		console.log(`last night (${r.file.slice(0, -5)}): ${r.items.length} item(s)${r.stoppedBy ? `, stopped by ${r.stoppedBy}` : ''}${night.limitText(r.limits)}`);
+		for (const i of r.items) console.log(`  ${i.id} — ${i.outcome}${i.waiting ? `: ${i.waiting}` : ''}${i.check ? ` · ${i.check.split(' — ')[0]}` : ''}${i.session ? ` · claude --resume ${i.session}` : ''}`);
+		return;
+	}
+	die('usage: swf night add|remove|status|run|schedule');
+}
+
 // ---------- today ----------
 function cmdToday(args) {
 	const date = typeof args.date === 'string' ? args.date : undefined;
@@ -733,6 +767,7 @@ try {
 		case 'auto': cmdAuto(args); break;
 		case 'cost': await cmdCost(args); break;
 		case 'review': cmdReview(args); break;
+		case 'night': await cmdNight(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
 		case 'init': cmdInit(args); break;
@@ -762,6 +797,10 @@ try {
   note <id> [--status s] [--step "4 — build"] [--pr url]  show or set a task note's header (Updated is set for you)
   notes sync [--dry-run]         close notes whose branch or PR is already merged
   today [--date YYYY-MM-DD] [--project dir]  the day's summary for a standup across projects
+  night add <id…> | remove <id…|--all> | status    the queue for the night run and last night's results
+  night run [--all] [--until 07:00] [--max n] [--limit 65] [--dry-run]
+                                 run the queued items one by one with Claude Code, unattended: branch, commits, checks, reviews — no push, no PR
+  night schedule [--at 23:00] [--remove]          run it every night (cron, or Windows Task Scheduler with wake-to-run)
   browser-auth [--clear]         path of the saved app sign-in for the visual check (outside the repo)
   dashboard [--port ${PORT}] [--open] [--ensure]  local board of task notes from every project`);
 	}
