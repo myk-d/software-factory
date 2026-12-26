@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — 2026-12-26
+
+- `## Review first` in the note: when an item leaves the agent with work done, it writes what's hardest to undo, what it ran to check, what it didn't check and the decisions to know. The dashboard shows it on "Ready to review" cards, and `swf stop-check` flags unattended items in review without it.
+- `## Rejected` in the note: hypotheses and approaches that didn't work, with their evidence. A `SAME FAILURE` puts the approach there, and resumed sessions don't retry it without new evidence.
+- `swf check` tells setup failures from code failures (port in use, service down, dependencies or tools missing, no network, Docker, test browser). It reports `FAIL (environment)`, doesn't count it as `SAME FAILURE`, and the implementer doesn't change code for it.
+- `swf reconcile <id>` compares the note with git before resuming: uncommitted work, commits after the last checkpoint, a pushed branch without a PR, remote-only commits, a stale check. `/task-continue`, `/pr` and night runs call it first.
+- Premortem in planning: track `standard` names the likeliest failure from four lenses, and track `full` runs the new `swf-premortem` agent (four seats, two rounds).
+- `swf-refuter` agent: for track `full` or `/task-review --refute`, it tries to disprove each Blocker or Major finding by running the code. Refuted findings are shown in one line each.
+- `/night-prep <ids>`: an evening interview that asks one question at a time, records the answers in the notes and queues the items.
+- `/swf-map` writes `.swf/map/run.md`, which says how to start the app and how to tell it's up. The visual check asks for that exact command.
+- Protocol: a correction made twice becomes a proposed one-line rule, and each item ends with "what would I have needed to see?".
+
 ## 0.6.1 — 2026-12-26
 
 - Dashboard: header fields separated by a single space (as Antigravity writes them) are read correctly. Branch, worktree and base no longer run together.

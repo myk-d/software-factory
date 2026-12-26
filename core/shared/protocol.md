@@ -30,10 +30,14 @@ Lock: <tool> <YYYY-MM-DD HH:mm> | free
 (components + parameters, services + signatures, endpoints + DTOs, resource keys, CSS classes/tokens, icons)
 ## Decisions & assumptions
 (one line each: `- <decision> — why; rejected: <alternatives>`. A choice made instead of asking: `- ASSUMED: <question> → <answer taken> — if instead <other answer>: <what changes in the approach>`. Never delete them: my answers are checked against them.)
+## Rejected
+(hypotheses and approaches tried and dropped, one line each: `- <hypothesis or approach> — rejected: <evidence: what ran, what it showed>`. A `SAME FAILURE` from `check` puts the failed approach here. Read it before trying a fix; never retry a rejected approach without new evidence.)
 ## Open questions / blockers
 (one line each: `- <question or blocker> — waiting on <me | id | service>`; empty section = none. Keep it current: the dashboard shows it.)
 ## Tests (added / updated, what they cover)
 ## Verification
+## Review first
+(written when the item leaves your hands with work done — finished, in review, or parked mid-way. ≤ 8 lines, from the evidence, not from memory: `- Hardest to undo: <change> — why`, `- Ran to check: <check / test / command> → <result>`, `- Not checked: <what and why>`, `- Decisions to know: <the ones that change what I review>`. I read this before the code.)
 ## Next
 (1–3 concrete lines; waiting for the user → start with "WAITING: <exact question>")
 ## Log
@@ -65,6 +69,10 @@ update the other sections only if they changed.
 ## Friction with the factory itself
 
 A factory script, skill or instruction made the work materially harder — a command that failed or misled, missing context agents routinely need, an instruction that sent you the wrong way — and you can say how it could be better: `node {{swfBin}} feedback "<what happened, where, the improvement>" --item <id>`. Then carry on; don't mention it unless I ask. At most three per session, one per root cause. Not for the project's own bugs; never secrets, code, personal data or blame.
+
+**Corrections become rules.** I correct the same thing a second time (in this session or as an earlier `ANSWER` / Log line) → propose a one-line rule: a scoped file `.swf/rules/<topic>.md` (frontmatter `description:` + `globs:`) or a line in CLAUDE.md. Show it; save only after my yes.
+
+**What was missing.** Once per item, when it leaves your hands, ask yourself: what would I have needed to see to get this right the first time? A log, a doc, a startup step, a convention → propose it for the map or a rule in one line in your summary; a gap in the factory → `feedback`. Nothing → say nothing.
 
 ## Lock
 

@@ -13,11 +13,12 @@ const expect = (ok, what) => ok || fail.push(what);
 try {
 	const repo = path.join(tmp, 'app');
 	fs.mkdirSync(path.join(repo, '.swf'), { recursive: true });
+	fs.writeFileSync(path.join(tmp, 'check.js'), "const f = require('fs'); if (f.existsSync('envfail')) { console.error('Error: connect ECONNREFUSED 127.0.0.1:5432'); process.exit(1); } process.exit(f.existsSync('broken') ? 1 : 0);\n");
 	const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
 	g('init', '-q', '-b', 'main');
 	g('config', 'user.name', 'Jane Roe');
 	g('config', 'user.email', 'j@example.com');
-	fs.writeFileSync(path.join(repo, '.swf', 'config.json'), JSON.stringify({ ...{ tracker: { type: 'markdown' }, vcs: { type: 'github', repo: 'o/app' } }, checks: { commands: { test: 'node -e "process.exit(require(\'fs\').existsSync(\'broken\') ? 1 : 0)"' } }, copyIgnored: ['.env'] }));
+	fs.writeFileSync(path.join(repo, '.swf', 'config.json'), JSON.stringify({ ...{ tracker: { type: 'markdown' }, vcs: { type: 'github', repo: 'o/app' } }, checks: { commands: { test: `node "${path.join(tmp, 'check.js')}"` } }, copyIgnored: ['.env'] }));
 	fs.writeFileSync(path.join(repo, '.gitignore'), '.env\n');
 	fs.writeFileSync(path.join(repo, '.env'), 'X=1');
 	g('add', '.');
@@ -106,6 +107,25 @@ try {
 	fs.writeFileSync(path.join(notes, 'T-7.md'), '# T-7 — x\nStatus: waiting\nStep: 2 — plan\nUpdated: 2026-12-26 10:00\nLock: free\n\n## Next\nWAITING: which unit?\n');
 	expect(/^ok/.test(run('stop-check', 'T-7').out), 'stop-check: parked with a question is ok');
 
+	// a failure of the setup, not of the code
+	fs.writeFileSync(path.join(wt, 'envfail'), '');
+	const envRun = run('check', 'T-1').out;
+	expect(/FAIL \(environment\)/.test(envRun) && /ENVIRONMENT, not the code \(test: a service is not running\)/.test(envRun), 'check: environment failure named: ' + envRun);
+	fs.writeFileSync(path.join(wt, 'attempt2.txt'), '1');
+	expect(!/SAME FAILURE/.test(run('check', 'T-1').out), 'check: environment failures are not SAME FAILURE');
+	fs.rmSync(path.join(wt, 'envfail'));
+
+	// reconcile: the note vs git
+	fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace(/Updated: \S+ \S+/, 'Updated: 2026-01-01 00:00'));
+	execFileSync('git', ['-C', wt, 'add', 'more.txt'], { encoding: 'utf8' });
+	execFileSync('git', ['-C', wt, '-c', 'user.name=Other', '-c', 'user.email=o@e', 'commit', '-qm', 'by hand'], { encoding: 'utf8' });
+	const rec = run('reconcile', 'T-1').out;
+	expect(/commit\(s\) after the note's last checkpoint/.test(rec) && /uncommitted changes/.test(rec) && /remote: branch not pushed/.test(rec), 'reconcile: ' + rec);
+
+	// an autonomous item in review must say what to check first
+	fs.writeFileSync(path.join(notes, 'T-8.md'), '# T-8 — x\nRun: auto   Status: review\nStep: 7 — finish   Updated: 2026-12-26 10:00\nLock: free\n\n## Next\nmorning\n');
+	expect(/Review first/.test(run('stop-check', 'T-8').out), 'stop-check: auto item in review without Review first');
+
 	// friction notes
 	expect(run('feedback', 'check', 'timed', 'out', 'on', 'a', 'cold', 'npm', 'cache', '--item', 'T-1').ok, 'feedback: noted');
 	expect(/cold npm cache/.test(run('feedback').out), 'feedback: listed');
@@ -114,4 +134,4 @@ try {
 	fs.rmSync(tmp, { recursive: true, force: true });
 }
 if (fail.length) { console.error('FAIL flow:\n  ' + fail.join('\n  ')); process.exit(1); }
-console.log('ok flow — worktree, track, review gate, auto, guard, review stamp, same failure, failure history, rules, stop-check, feedback');
+console.log('ok flow — worktree, track, review gate, auto, guard, review stamp, same failure, failure history, rules, stop-check, feedback, environment failures, reconcile, review first');

@@ -18,6 +18,7 @@ Create a pull request for the current branch. Arguments: **$ARGUMENTS**
 
 - Don't run on a shared base branch (`{{pr.defaultTarget}}`, `main`, `release/*`). No ID in the branch name → ask.
 - **Target:** `--target` (verify it exists on `{{git.remote}}`). Otherwise infer: if the branch was created from another task branch (stacked work) or a `release/*`/feature branch, that's the target — find remote branches whose tip is an ancestor of HEAD and closest to it (`git merge-base --is-ancestor`, `git rev-list --count <candidate>..HEAD`). Not obvious → ask. Always show the target in the confirmation.
+- `node {{swfBin}} reconcile <id>` first: commits pushed by someone else → pull them; pushed branch without a PR in the note → the check below matters.
 - Active PR for this branch already exists ([vcs.md](vcs.md)) → give me the link and ask whether to just push / update the description.
 - Uncommitted changes → propose commits ({{git.commit}}), **ask before committing**.
 - `git fetch {{git.remote}}`; behind `{{git.remote}}/<target>` → ask whether to {{git.integrate}} it in; resolve conflicts carefully and show what was resolved.

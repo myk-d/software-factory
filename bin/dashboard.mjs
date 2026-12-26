@@ -87,6 +87,8 @@ export function parseNote(text) {
 		next,
 		summary: summary.slice(0, 400),
 		blockers: blockers.slice(0, 8),
+		reviewFirst: clean(section(text, 'Review first')).map((l) => l.replace(/^[-*]\s*/, '')).slice(0, 8),
+		rejected: clean(section(text, 'Rejected')).length,
 		answered: /^ANSWER \(/m.test(next),
 		waiting: next.match(/WAITING:\s*([\s\S]*?)(?:\n|$)/)?.[1]?.trim() ?? null,
 		lastLog: log.at(-1)?.slice(2) ?? '',

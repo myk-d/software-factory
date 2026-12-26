@@ -78,6 +78,8 @@
 	.d-sum { margin-top: 8px; font-size: 13px; color: var(--text); }
 	.d-block { margin-top: 8px; font-size: 12.5px; color: var(--you); }
 	.d-block li { margin: 2px 0; }
+	.d-block li.rf, .hint ul.rf { color: var(--text, inherit); }
+	.hint ul.rf { margin: 2px 0 6px; padding-left: 16px; }
 	.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
 	.toast.on { opacity: 1; }
 	.hint .cmd { display: block; margin-top: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
@@ -222,6 +224,7 @@ const taskKey = (t) => `${t.projectKey}::${t.id}`
 
 function chips(t) {
 	const c = [
+		t.rejected ? `<span class="chip" title="Rejected hypotheses in the note (## Rejected)">rejected: ${t.rejected}</span>` : '',
 		t.blockers?.length ? `<span class="chip bad" title="${esc(t.blockers.join('\n'))}">blockers: ${t.blockers.length}</span>` : '',
 		t.answered ? '<span class="chip ok">answered — resume</span>' : '',
 		t.parent ? `<span class="chip">part of ${esc(t.parent)}</span>` : '',
@@ -256,7 +259,7 @@ function card(t) {
 		? `<div class="hint">Branch ${esc(t.branch)} is already in the base — the "Close merged" button below closes the note.</div>`
 		: human
 		? `<div class="hint">${esc(t.waiting || (t.status === 'blocked' ? 'Blocked — see the note' : 'Waiting for your answer'))}<span class="cmd">${cont}</span></div>`
-		: t.col === 'ready' ? `<div class="hint">Committed on its branch, no PR yet. Visual check and the rest:<span class="cmd">${cont}</span> then <span class="cmd">/pr</span></div>`
+		: t.col === 'ready' ? `<div class="hint">${t.reviewFirst?.length ? `<b>Check first:</b><ul class="rf">${t.reviewFirst.slice(0, 4).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}Committed on its branch, no PR yet. Visual check and the rest:<span class="cmd">${cont}</span> then <span class="cmd">/pr</span></div>`
 		: t.stale ? `<div class="hint">No note update for ${ago(t.lock?.at || t.updated)} — usage limit? Resume in another agent:<span class="cmd">${cont}</span></div>` : ''
 	return `<article class="card ${t.live ? 'live' : ''} ${human ? 'human' : ''} ${t.stale && !human && !t.merged ? 'stale' : ''} ${t.col === 'done' ? 'done' : ''}" data-task="${esc(taskKey(t))}" tabindex="0">
 		<div class="top">${t.live ? '<span class="pulse" title="working"></span>' : ''}<span class="id">${esc(t.id)}</span>${flag}</div>
@@ -366,7 +369,7 @@ async function refreshDrawer() {
 	]
 	$('d-links').innerHTML = links.join('')
 	$('d-sum').textContent = t.summary || ''
-	$('d-block').innerHTML = (t.blockers || []).map((b) => `<li>${inline(b)}</li>`).join('')
+	$('d-block').innerHTML = (t.reviewFirst || []).map((b) => `<li class="rf">Check first: ${inline(b)}</li>`).join('') + (t.blockers || []).map((b) => `<li>${inline(b)}</li>`).join('')
 	if (document.activeElement !== $('d-status')) $('d-status').value = t.status
 	if (!t.files.includes(open.file)) open.file = t.files[0]
 	$('d-files').innerHTML = t.files.map((f) => `<button class="file ${f === open.file ? 'on' : ''}" data-file="${esc(f)}" title="${esc(f)}">${esc(fileLabel(t, f))}</button>`).join('')

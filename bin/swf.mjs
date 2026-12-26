@@ -12,6 +12,7 @@ import { registerProject, startDashboard, ensureDashboard, parseNote, isMerged, 
 
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(HOME, 'bin', 'swf.mjs');
+const CLI = 'swf';
 const VERSION = JSON.parse(fs.readFileSync(path.join(HOME, 'package.json'), 'utf8')).version;
 
 // Claude Code gets skills and subagents; every other agent reads the shared Agent Skills folder (.agents/skills)
@@ -418,6 +419,23 @@ function fingerprint(dir) {
 // failing exit code, and the trimming is done below anyway.
 const isRunnable = (c) => typeof c === 'string' && c.trim() !== '' && !/<[A-Za-z][^>]*>/.test(c) && !/\(\w[^()|&;]*\s[^()|&;]*\)\s*$/.test(c);
 const bareCommand = (c) => c.replace(/(\s*2>&1)?(\s*\|\s*(tail|head)\b[^|]*)+\s*$/, '').trim();
+// A failure of the setup, not of the code: the next attempt needs an installed dependency or a running service, not a code fix.
+const ENV_PATTERNS = [
+	[/EADDRINUSE|address already in use|port \d+ is (already )?in use/i, 'port in use'],
+	[/ECONNREFUSED|connection refused|could not connect to (the )?(server|database)/i, 'a service is not running'],
+	[/command not found|is not recognized as an internal or external command|spawn \S+ ENOENT/i, 'a tool is not installed'],
+	[/Cannot find (module|package) '(?![./])[^']+'|ERR_MODULE_NOT_FOUND[^\n]*'(?![./])|node_modules[^\n]*(missing|not found)/i, 'dependencies not installed'],
+	[/ENOSPC|no space left on device/i, 'disk full'],
+	[/getaddrinfo|ENOTFOUND|EAI_AGAIN|network is unreachable/i, 'no network'],
+	[/Cannot connect to the Docker daemon|docker daemon is not running/i, 'docker not running'],
+	[/Executable doesn't exist|playwright install|browserType\.launch/i, 'browser not installed'],
+];
+function envFailure(text, r) {
+	if (r.error?.code === 'ENOENT') return 'a tool is not installed';
+	for (const [re, why] of ENV_PATTERNS) if (re.test(text)) return why;
+	return '';
+}
+
 function cmdCheck(args) {
 	const { main, dir: notes } = notesDir(args);
 	const { cfg } = loadConfig(main); // the main checkout's config: a branch can't change what it is judged by
@@ -451,6 +469,7 @@ function cmdCheck(args) {
 		}
 	}
 	const lines = [];
+	const envFail = [];
 	let pass = true;
 	const t0 = Date.now();
 	for (const k of steps) {
@@ -462,19 +481,21 @@ function cmdCheck(args) {
 		if (r.status === 0) { lines.push(`ok   ${k} (${secs}s)`); continue; }
 		pass = false;
 		const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n');
+		const env = envFailure(out.join('\n'), r);
+		if (env) envFail.push(`${k}: ${env}`);
 		// errors first: the lines that name an error, then the tail for context
 		const errs = out.filter((l) => /error|fail|✗|✖|×|assert/i.test(l)).slice(0, 25);
-		lines.push(`FAIL ${k} (${r.error ? r.error.code ?? r.error.message : `exit ${r.status}`}, ${secs}s) — \`${cmd}\``, '```', ...(errs.length ? [...errs, '…'] : []), ...out.slice(-25), '```');
+		lines.push(`FAIL ${k} (${env ? `environment: ${env}, ` : ''}${r.error ? r.error.code ?? r.error.message : `exit ${r.status}`}, ${secs}s) — \`${cmd}\``, '```', ...(errs.length ? [...errs, '…'] : []), ...out.slice(-25), '```');
 	}
 	// The same failure again after a code change: another attempt of the same kind won't help.
 	let repeat = 0;
-	const defect = pass ? '' : sha(lines.filter((l) => !/^(ok|skip) /.test(l)).join('\n').replace(/\d+(\.\d+)?\s*(ms|s|m)\b/g, '').replace(/\(\w+ \d+, \d+s\)/g, ''));
+	const defect = pass || envFail.length ? '' : sha(lines.filter((l) => !/^(ok|skip) /.test(l)).join('\n').replace(/\d+(\.\d+)?\s*(ms|s|m)\b/g, '').replace(/\(\w+ \d+, \d+s\)/g, ''));
 	if (!pass && report && exists(report)) {
 		const prev = fs.readFileSync(report, 'utf8');
 		if (prev.match(/^Defect: (\S+)/m)?.[1] === defect && !prev.includes(`Key: ${key}`)) repeat = Number(prev.match(/^Repeats: (\d+)/m)?.[1] ?? 0) + 1;
 	}
-	const summary = `${pass ? 'PASS' : 'FAIL'} — ${steps.join(', ')} in ${Math.round((Date.now() - t0) / 1000)}s${described.length ? `; not run (described, not commands): ${described.join(', ')}` : ''}`;
-	const text = `${summary}\n${lines.join('\n')}${repeat ? `\nSAME FAILURE as the previous run (${repeat + 1} runs in a row) although the code changed — don't try the same fix again: change the approach, or stop and report it as blocked.` : ''}`;
+	const summary = `${pass ? 'PASS' : envFail.length ? 'FAIL (environment)' : 'FAIL'} — ${steps.join(', ')} in ${Math.round((Date.now() - t0) / 1000)}s${described.length ? `; not run (described, not commands): ${described.join(', ')}` : ''}`;
+	const text = `${summary}\n${lines.join('\n')}${repeat ? `\nSAME FAILURE as the previous run (${repeat + 1} runs in a row) although the code changed — don't try the same fix again: change the approach, or stop and report it as blocked.` : ''}${envFail.length ? `\nENVIRONMENT, not the code (${envFail.join('; ')}): fix the setup (install dependencies, start the service, free the port) and run check again, or park the item with this line. Don't change code for it.` : ''}`;
 	if (report) {
 		const z = (n) => String(n).padStart(2, '0'); const d = new Date();
 		// Failures stay on record after a green run: a pass after failures says so, and a pass on a re-run with no code
@@ -708,7 +729,9 @@ async function cmdNight(args) {
 	if (sub === 'add') {
 		if (!ids.length) die('usage: swf night add <id> [<id> ...]');
 		const { added, queue } = night.queueAdd(dir, ids);
-		return console.log(`queued ${added.length ? added.join(', ') : 'nothing new'} — tonight: ${queue.join(', ')}`);
+		console.log(`queued ${added.length ? added.join(', ') : 'nothing new'} — tonight: ${queue.join(', ')}`);
+		if (added.length) console.log(`tip: /night-prep ${added.join(' ')} asks the open questions now, so the night run assumes less`);
+		return;
 	}
 	if (sub === 'remove') return console.log(`queue: ${night.queueRemove(dir, args.all ? 'all' : ids).join(', ') || 'empty'}`);
 	if (sub === 'run') { await night.runNight([{ root: main, notes: dir, cfg: loadConfig(main).cfg }], args); return; }
@@ -788,12 +811,62 @@ function stopDoubts(main, notes, id, cfg) {
 		if (wt && base && git('rev-list', '--count', `${base}..HEAD`) === '0' && !git('status', '--porcelain')) doubts.push(`in review but no commits on the branch since ${base}`);
 		if (wt && git('status', '--porcelain')) doubts.push('in review with uncommitted changes in the worktree');
 	}
+	if (n.run === 'auto' && n.status === 'review' && !/^## Review first/m.test(text)) doubts.push('in review after an autonomous run, but the note has no ## Review first (what to check first: hardest to undo, what ran, what did not)');
 	if (n.status === 'waiting' && !/WAITING:/i.test(text.split(/^## Next/m)[1] ?? '')) doubts.push('waiting, but Next has no WAITING: question');
 	if (n.status === 'blocked' && !(n.blockers?.length)) doubts.push('blocked, but Open questions / blockers names no one');
 	if (n.status === 'done' && !isMerged(main, n) && !/done without (a )?(pr|merge)/i.test(text)) doubts.push("done, but the branch isn't merged into the base");
 	if (/^\s*- ASSUMED:/m.test(text) && !['waiting', 'blocked'].includes(n.status) && !/^## Decisions/m.test(text)) doubts.push('ASSUMED lines outside Decisions & assumptions');
 	return doubts;
 }
+// Before resuming or repeating a step: what is true now, not what the note believed at its last checkpoint.
+function cmdReconcile(args) {
+	const id = args._[0] ?? die(`usage: ${CLI} reconcile <id>`);
+	const { main, dir: notes } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const note = findNote(notes, id);
+	if (!note) return console.log(`no note for ${id} — start with /task ${id}`);
+	const n = parseNote(fs.readFileSync(note, 'utf8'));
+	const out = [`note: ${n.status}, step ${n.step || '—'}${n.updated ? `, updated ${new Date(n.updated).toISOString().slice(0, 16).replace('T', ' ')}` : ''}${n.pr ? `, PR ${n.pr}` : ''}`];
+	const todo = [];
+	const wt = n.worktree && !/^(-|none|—)$/.test(n.worktree) ? path.resolve(main, expand(n.worktree)) : null;
+	if (!wt || !exists(wt)) {
+		out.push(`worktree: ${wt ? `${wt} is missing` : 'none yet'}`);
+		if (n.step >= 3) todo.push(`the note is past step 3 but has no worktree — \`${CLI} worktree ${id}\` recreates it from the branch`);
+		return console.log([...out, ...todo.map((t) => `→ ${t}`)].join('\n'));
+	}
+	const g = (...a) => tryGit(wt, a);
+	const remote = cfg.git?.remote ?? 'origin';
+	const branch = g('branch', '--show-current') || n.branch;
+	if (n.branch && branch && branch !== n.branch) todo.push(`the worktree is on ${branch}, the note says ${n.branch} — find out which is right before going on`);
+	const dirty = (g('status', '--porcelain') ?? '').split('\n').filter(Boolean);
+	out.push(`worktree: ${wt} on ${branch}${dirty.length ? `, ${dirty.length} uncommitted file(s)` : ', clean'}`);
+	const baseRef = n.base && !/^(-|none|—)$/.test(n.base) ? n.base : `${remote}/${cfg.git?.base ?? 'main'}`;
+	const ahead = Number(g('rev-list', '--count', `${baseRef}..HEAD`) ?? 0);
+	const behind = Number(g('rev-list', '--count', `HEAD..${baseRef}`) ?? 0);
+	out.push(`commits: ${ahead} on the branch since ${baseRef}${behind ? `, base moved ${behind} commit(s) ahead` : ''}`);
+	if (n.updated) {
+		const after = (g('log', '--format=%h %an %s', `--since=${new Date(n.updated + 60e3).toISOString()}`, `${baseRef}..HEAD`) ?? '').split('\n').filter(Boolean);
+		if (after.length) todo.push(`${after.length} commit(s) after the note's last checkpoint (${after.slice(0, 3).join('; ')}) — read their diffs, then record them in the note`);
+	}
+	if (dirty.length && n.status === 'review') todo.push('in review with uncommitted changes — someone kept working after the PR step');
+	else if (dirty.length) todo.push('uncommitted changes — read their diff before writing more code (work the note may not know about)');
+	const up = g('rev-parse', '--verify', '-q', `${remote}/${branch}`);
+	if (up) {
+		const [onlyRemote, onlyLocal] = (g('rev-list', '--left-right', '--count', `${remote}/${branch}...HEAD`) ?? '0\t0').split(/\s+/).map(Number);
+		out.push(`remote: ${remote}/${branch} exists${onlyRemote || onlyLocal ? ` — ${onlyRemote} commit(s) only there, ${onlyLocal} only here` : ', in sync'}`);
+		if (onlyRemote) todo.push(`${onlyRemote} commit(s) on ${remote}/${branch} that are not here (someone pushed) — pull them before going on`);
+		if (!n.pr) todo.push(`the branch is pushed but the note has no PR — look for an open PR on ${branch} before creating one`);
+	} else out.push('remote: branch not pushed');
+	const report = path.join(notes, `${id}.check.md`);
+	if (exists(report)) {
+		const key = fs.readFileSync(report, 'utf8').match(/^Key: \S+@(\S+)/m)?.[1];
+		const green = /^PASS/m.test(fs.readFileSync(report, 'utf8'));
+		out.push(`check: last run ${green ? 'PASS' : 'FAIL'}${key && key !== fingerprint(wt) ? ', but the code changed since — run check again' : key ? ' on this code' : ''}`);
+	} else out.push('check: never run');
+	if (behind && n.status === 'review') todo.push(`the base moved ${behind} commit(s) — the PR may need ${cfg.git?.integrate ?? 'a rebase'} before merge`);
+	console.log([...out, ...(todo.length ? todo.map((t) => `→ ${t}`) : ['→ nothing to reconcile: the note matches git'])].join('\n'));
+}
+
 function cmdStopCheck(args) {
 	const id = args._[0] ?? die('usage: swf stop-check <id>');
 	const { main, dir: notes } = notesDir(args);
@@ -874,6 +947,7 @@ try {
 		case 'night': await cmdNight(args); break;
 		case 'rules': cmdRules(args); break;
 		case 'stop-check': cmdStopCheck(args); break;
+		case 'reconcile': cmdReconcile(args); break;
 		case 'feedback': cmdFeedback(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
@@ -906,6 +980,7 @@ try {
   today [--date YYYY-MM-DD] [--project dir]  the day's summary for a standup across projects
   rules [<id>] [--files a,b]     the scoped rules covering the item's changed files (or the given ones): one-line requirement each
   stop-check <id>                ok | doubt — does the evidence back the item's status (review, waiting, blocked, done)
+  reconcile <id>                 before resuming: the note vs git — uncommitted work, commits after the last checkpoint, pushed branch without a PR, stale check
   feedback ["<text>"] [--item id]  note friction with the factory itself (~/.swf/feedback.md); no text → the last notes
   night add <id…> | remove <id…|--all> | status    the queue for the night run and last night's results
   night run [--all] [--until 07:00] [--max n] [--limit 65] [--dry-run]

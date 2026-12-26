@@ -7,7 +7,8 @@
 		"pr",
 		"pr-comments",
 		"swf-run",
-		"swf-map"
+		"swf-map",
+		"night-prep"
 	],
 	"needsPr": [
 		"pr",
@@ -22,7 +23,9 @@
 		"swf-reviewer-ui",
 		"swf-reviewer-design",
 		"swf-requirements-reviewer",
-		"swf-qa-edge"
+		"swf-qa-edge",
+		"swf-premortem",
+		"swf-refuter"
 	],
 	"files": {
 		"task": [
@@ -60,6 +63,10 @@
 			"doc:reviewChecklist"
 		],
 		"task-questions": [
+			"tracker:tracker"
+		],
+		"night-prep": [
+			"shared:protocol",
 			"tracker:tracker"
 		]
 	}

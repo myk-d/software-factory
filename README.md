@@ -38,6 +38,7 @@ node ~/software-factory/bin/swf.mjs install-global
 | `/task-questions <id> …` | requirements review of a task, story or epic against the spec documents and today's code → questions for business analysts (blocking / to clarify / assumptions), ready to paste or post |
 | `/pr` | checks, push, PR in GitHub / Azure Repos / GitLab, item linked, note moves to *review*; optional team announcement |
 | `/pr-comments` | triage reviewer comments, apply the agreed fixes with tests, draft replies, post after your yes |
+| `/night-prep <id> …` | evening interview before a night run: one question at a time (design-changing ones first), each with the agent's best guess. Answers go into the note as decisions, then the items are queued |
 | `/swf-run <id> …` | unattended run of up to 3 items: risky or unclear items are parked with a question for you; the rest end in **draft** PRs |
 
 Agents without slash commands: ask by name — "run the task skill for ABC-12".
@@ -50,8 +51,9 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 | `swf track <id> --files …` | `quick`, `standard` or `full` from cheap signals (file count, risky paths and words) — how much ceremony the item gets |
 | `swf night add <id…>` / `status` / `run` / `schedule` | night runs: queue items in the evening, review the results in the morning — see below |
 | `swf rules [<id>] [--files a,b]` | the scoped rules covering the item's changed files, one-line requirement each. Rules are `*.md` / `*.mdc` files with `description`, `globs` and `alwaysApply` in `.swf/rules`, `rules`, `.cursor/rules` or `.claude/rules`. The builder reads them before editing; the code review checks the diff against them |
-| `swf stop-check <id>` | `ok` / `doubt — reasons`: does the evidence back the item's status (review without a green check or commits, waiting without a question, done without a merge). Agents run it before leaving an item; doubts show in the night report |
+| `swf stop-check <id>` | `ok` / `doubt — reasons`: does the evidence back the item's status (review without a green check or commits, waiting without a question, done without a merge, an unattended item in review without `## Review first`). Agents run it before leaving an item; doubts show in the night report |
 | `swf feedback ["text"]` | agents note what made the factory itself hard to use (`~/.swf/feedback.md`); no text → the latest notes |
+| `swf reconcile <id>` | before resuming: the note vs git — uncommitted work, commits after the last checkpoint, a pushed branch with no PR in the note, commits only on the remote, a stale check. `/task-continue`, `/pr` and night runs call it first |
 | `swf auto <id>` | `ok` / `no — reasons`: may `/swf-run` take the item without you |
 | `swf cost <id>` | tokens the item has used so far |
 | `swf check <id>` | format, build, tests in the item's worktree → `PASS` or the failing lines (`<id>.check.md`); cached per code state |
@@ -69,6 +71,14 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 
 Every step writes to the item's progress note, so the work survives a usage limit, a crash or a switch to another agent.
 `/swf-run` follows the same path unattended: items with unclear requirements or risky changes are parked with a question for you, the rest end in **draft** pull requests.
+
+### What the agent leaves for your review
+
+- **`## Review first`** in the note: what's hardest to undo, what ran, what wasn't checked, the decisions to know. It shows on "Ready to review" cards.
+- **`## Rejected`**: approaches that failed, with evidence, so the next session doesn't retry them.
+- **Setup or code:** `swf check` reports `FAIL (environment)` for a port in use, a service that isn't running or missing dependencies. That failure is never a `SAME FAILURE`, and the agent doesn't change code for it.
+- **Premortem** in planning (`swf-premortem` for track `full`) and **refuted review findings** (`swf-refuter` for track `full` or `/task-review --refute`).
+- **`.swf/map/run.md`**: how to start the app and tell it's up, written by `/swf-map`.
 
 ### Night runs
 

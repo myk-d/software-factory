@@ -15,7 +15,7 @@ Everything not overridden below follows the `/task` skill (`../task/SKILL.md`, s
 First run once `node {{swfBin}} dashboard --ensure --open --port {{dashboard.port}}` (ignore its output and any failure).
 {{/dashboard.autoOpen}}
 {{#vcs.pr}}**`--no-pr`:** the item ends in commits on its branch — **no push, no PR**. I look at it first (visual check, `/task-continue <id>`) and open the PR myself with `/pr`.
-{{/vcs.pr}}**`--night`:** started by `swf night` — nobody is at the keyboard until morning. Don't start the dashboard. An item that already has a note (parked earlier, maybe answered: `ANSWER …` lines under Next) continues from the note's step with those answers — don't redo finished steps; still unanswered → leave it parked. The run can be cut off at any moment (usage limit, time): keep the note's Step, Next and Log current at every checkpoint, so `/task-continue <id>` can pick it up. `swf night` adds its own Log line, `Session:` and — when it cuts the run off — where to continue. Keep the report short: `swf night` collects the morning summary from the notes.
+{{/vcs.pr}}**`--night`:** started by `swf night` — nobody is at the keyboard until morning. Don't start the dashboard. An item that already has a note (parked earlier, prepared with `/night-prep`, maybe answered: `ANSWER …` lines under Next) first runs `node {{swfBin}} reconcile <id>` (I may have worked on it by day) and continues from the note's step with those answers — don't redo finished steps; still unanswered → leave it parked. The run can be cut off at any moment (usage limit, time): keep the note's Step, Next and Log current at every checkpoint, so `/task-continue <id>` can pick it up. `swf night` adds its own Log line, `Session:` and — when it cuts the run off — where to continue. Keep the report short: `swf night` collects the morning summary from the notes.
 
 **The note is the whole run, not just the result** — I read it before I answer, and my answers may change the approach:
 - every step done → a Log line; what was built and how → Summary, Files changed, Contracts, Tests, Verification;
@@ -49,6 +49,7 @@ Write the plan into the note (same content as `/task` step 2, with the track), t
 {{/each}}- it's big: more than ~{{auto.maxFiles}} files or one item really holding several features;
 {{#each auto.parkAlso}}- {{.}};
 {{/each}}- you aren't confident you can verify it with build + tests alone;
+- the premortem (track `standard` / `full`, as `/task` step 2 — `full`{{#subagents}}: the `swf-premortem` agent{{/subagents}}) names a failure mode only I can settle;
 {{#review.requirements}}- `<id>.questions.md` has **blocking** questions (park with them; the non-blocking ones → go with the file's defaults, recorded under Decisions & assumptions).
 {{/review.requirements}}
 
@@ -61,12 +62,12 @@ Write the plan into the note (same content as `/task` step 2, with the track), t
 
 - `node {{swfBin}} check <id>` (plus any check it reports as not runnable, by hand) and the extra checks from `/task` step 6 must be green. Red → fix and re-run, at most **{{auto.fixAttempts}}** attempts; still red → park with the failing check named (keep the work, don't revert).
 - Scope check (`git diff --stat`): nothing outside the editable scope. Otherwise park.
-- **Code review:** {{#subagents}}`swf-reviewer-code` agent, background, identifiers only in the prompt (as `/task-review` does){{/subagents}}{{^subagents}}review your own diff against [review-checklist.md](review-checklist.md) as a strict reviewer, in a separate pass{{/subagents}}. Blocker/Major → one fix round, re-run tests and the review; still Blocker/Major → park with the findings.
+- **Code review:** {{#subagents}}`swf-reviewer-code` agent, background, identifiers only in the prompt (as `/task-review` does); track `full` → its Blocker/Major findings go through `swf-refuter` before you fix anything{{/subagents}}{{^subagents}}review your own diff against [review-checklist.md](review-checklist.md) as a strict reviewer, in a separate pass{{/subagents}}. Blocker/Major → one fix round, re-run tests and the review; still Blocker/Major → park with the findings.
 - **Not run in autonomous mode — record it, never fake it:** the visual check in the browser (needs the app running). Write under Verification: `not verified — needs /task-continue <id> with the app running`.
 
 ### 7. Finish
 
-**Every item you leave — finished or parked:** `node {{swfBin}} stop-check <id>` last. `doubt — …` → make the evidence match (commit, re-run `check`, write the question into Next) or change the status; never leave a claim the notes don't back.
+**Every item you leave — finished or parked:** with any work done, write `## Review first` in the note first ([protocol.md](protocol.md): hardest to undo, what ran, what's not checked, decisions) — it is what I read in the morning before the code. Then `node {{swfBin}} stop-check <id>` last. `doubt — …` → make the evidence match (commit, re-run `check`, write the question into Next) or change the status; never leave a claim the notes don't back.
 {{#vcs.pr}}
 - Commit on the item branch in logical commits ({{git.commit}}) — no asking in this mode.
 - **`--no-pr`:** stop here — no push, no PR. Note `Next: morning: visual check — /task-continue <id>, then /pr`, `Lock: free`, `node {{swfBin}} note <id> --status review` (no `--pr`). Skip the rest of this list.
