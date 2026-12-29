@@ -80,6 +80,10 @@ Every step writes to the item's progress note, so the work survives a usage limi
 - **Premortem** in planning (`swf-premortem` for track `full`) and **refuted review findings** (`swf-refuter` for track `full` or `/task-review --refute`).
 - **`.swf/map/run.md`**: how to start the app and tell it's up, written by `/swf-map`.
 
+### UI rules
+
+`ui-rules.md` ships with the `task` and `pr-comments` skills. It covers radius and spacing scales, hierarchy, restrained color and decoration, and product identity, with a verification pass at 375, 768 and 1440 px. Your design system wins where the two differ.
+
 ### Night runs
 
 Queue items in the evening; agents work through them overnight; you review in the morning.

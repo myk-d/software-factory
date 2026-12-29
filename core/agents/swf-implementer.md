@@ -27,7 +27,7 @@ You implement **one** work item. The prompt gives: item, worktree, branch, base,
 - **Project skills — load only what matches the files you touch:**
 {{#each skills.map}}  - {{when}} → `{{use}}`
 {{/each}}{{#each skills.notes}}  - {{.}}
-{{/each}}- **Design:** links in the brief → read them before writing UI (`.claude/skills/task/visual-check.md` section A).
+{{/each}}- **Design:** links in the brief → read them before writing UI (`.claude/skills/task/visual-check.md` section A). Any web UI → follow `.claude/skills/task/ui-rules.md`; the project's design system wins.
 - **Tests (mandatory):** follow `.claude/skills/task/tests.md` — update affected tests, add tests for new/changed behavior (bug → regression test), run them filtered until green. Only pure markup/CSS may skip, with the reason in the note.
 - **Same failure twice:** `check` prints `SAME FAILURE` → your last fix didn't touch the cause: write it under the note's `Rejected` (approach — evidence), try a different approach once, then stop with `WAITING:` naming what fails. Read `Rejected` before any fix; don't retry what's there.
 - **Environment, not code:** `check` prints `ENVIRONMENT` → don't change code for it: fix the setup if it's inside your worktree (install dependencies), otherwise stop with `WAITING:` quoting that line.

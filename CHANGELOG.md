@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 — 2026-12-29
+
+- UI rules for web interfaces (`core/shared/ui-rules.md`, shipped to the `task` and `pr-comments` skills). They cover shape and spacing (radius scale, inner = outer − gap, no pills everywhere, a 4–48 px spacing scale), layout and hierarchy (shared grid, one focal point, secondary text contrast ≥ 4.5:1), color and decoration (no default blue-purple gradients or glow, no nested cards, state never by color alone) and product identity (no invented data). The project's design system and designs take priority.
+- The implementer follows them, `swf-reviewer-ui` checks what the code shows, and the visual check takes screenshots at 375, 768 and 1440 px, runs the checklist, and reports what it checked and fixed. Without a browser it says so and never claims a pass.
+- Default viewports are now `375x812`, `768x1024`, `1440x900`.
+
 ## 0.7.0 — 2026-12-26
 
 - `## Review first` in the note: when an item leaves the agent with work done, it writes what's hardest to undo, what it ran to check, what it didn't check and the decisions to know. The dashboard shows it on "Ready to review" cards, and `swf stop-check` flags unattended items in review without it.

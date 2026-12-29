@@ -34,7 +34,8 @@
 			"vcs:vcs",
 			"doc:tests",
 			"doc:visualCheck",
-			"doc:reviewChecklist"
+			"doc:reviewChecklist",
+			"shared:ui-rules"
 		],
 		"task-continue": [
 			"shared:protocol",
@@ -54,7 +55,8 @@
 			"tracker:tracker",
 			"vcs:vcs",
 			"doc:tests",
-			"doc:visualCheck"
+			"doc:visualCheck",
+			"shared:ui-rules"
 		],
 		"swf-run": [
 			"shared:protocol",

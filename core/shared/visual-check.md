@@ -14,8 +14,9 @@ Pass that path to the storage tools as `filename` and nothing else: **never read
 
 1. Collect design links: my message, the item, its parent, comments.
 2. Read only the nodes the item needs: one design screenshot + structure (spacing, typography, colors, states) + variables when exact tokens matter. Design tools are **read-only**.
-3. Generated code is a reference only: build with the project's components and tokens; map values to the nearest token, note it when none fits.
-4. Design contradicts the AC → the AC wins; tell me.
+3. No design, or gaps in it → `ui-rules.md` (next to this file) decides shape, spacing, hierarchy and color; the project's design system still wins.
+4. Generated code is a reference only: build with the project's components and tokens; map values to the nearest token, note it when none fits.
+5. Design contradicts the AC → the AC wins; tell me.
 
 No design link for a UI item → say so and follow similar existing screens.
 
@@ -33,12 +34,12 @@ After implementing, before calling the item done. Skip only for changes with no 
 4. **Check — text first, pictures last** (snapshots are cheap, screenshots are images and expensive):
    - structure, texts, labels, states → from `browser_snapshot`; no raw i18n keys, no missing elements;
    - `browser_console_messages`: no new errors; `browser_network_requests`: no unexpected 4xx/5xx;
-   - responsiveness: `browser_resize` to each viewport, then snapshot; a screenshot only if layout is in doubt;
+   - responsiveness and look: `browser_resize` to **375, 768 and 1440 px** wide (plus any other configured viewport), snapshot, and one screenshot per changed screen at each of those widths; check them against the `ui-rules.md` checklist (radius, spacing, alignment, focal point, decoration, density, color, responsiveness, product identity);
    - look and feel against the design: **one** `browser_take_screenshot` per changed screen/state, saved to a file (`filename`), opened only to compare with the design.
-   - Don't re-snapshot a page that didn't change. At most ~6 screenshots per item unless I ask for more.
+   - Don't re-snapshot a page that didn't change. At most ~9 screenshots per item (3 widths × changed screens / states) unless I ask for more.
 5. **Data safety:** local config may point at a shared environment. Prefer read-only checks; ask before deleting, sending or notifying anything real; clean up test data you created.
 6. **Fix and re-check** only the affected steps. A server-rendered app may need a restart → ask me and wait.
-7. **Evidence:** screenshots in `<notes>/<id>-screens/`; under Verification in the note: pass, or numbered discrepancies (expected vs. actual + screenshot path), plus console/network findings.
+7. **Evidence:** screenshots in `<notes>/<id>-screens/`; under Verification in the note: pass, or numbered discrepancies (expected vs. actual + screenshot path), plus console/network findings, and what was checked against `ui-rules.md` and what was fixed.
 8. **Leave the browser open** (don't `browser_close`): the next check in this session reuses the signed-in tab. Tell me I can stop the app.
 
 Couldn't check (app not running, no login, startup errors) → say exactly what blocked it. Never report the UI as verified when it wasn't.
