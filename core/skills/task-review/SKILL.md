@@ -53,6 +53,7 @@ Report file: <report file for this role>
 
 - **Refute — the note's `Track: full`, or `--refute`:** {{#subagents}}launch one `swf-refuter` (foreground) with `Item, Repo path, Branch, Base ref` and the report files. It tries to disprove every Blocker / Major finding by running the code and marks each `CONFIRMED — <what it ran>` or `REFUTED — <evidence>` in the report files. Show the confirmed ones as findings and the refuted ones one line each — never drop them silently. It costs a second agent: other tracks only on `--refute`.{{/subagents}}{{^subagents}}no refuter agent in this tool — for each Blocker / Major, try to disprove it yourself by running the code before proposing a fix.{{/subagents}}
 - Show each report as is (don't soften or drop findings). Disagree with one → add your note under it, marked as yours.
+- A confirmed Blocker / Major that is a class of mistake, not a slip → `node {{swfBin}} lesson "<class>" --item <id>`; a repeat → propose a check ([protocol](../task/protocol.md)).
 - Ask which to fix (default: all Blocker/Major). Apply agreed fixes in the repo path following the project skills; build and run related tests.
 - Propose commits: {{git.commit}}. **Ask before committing.**
 - Don't post to the PR unless I ask; if I do, show the comments first.

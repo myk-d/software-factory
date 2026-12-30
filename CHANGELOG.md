@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 — 2026-12-30
+
+- Time per step: cards and details on the dashboard, and `swf time [<id>]`, show how long an item stood on each step and who it was waiting for (agent, you, a blocker or open PR, no activity). Recorded from now on in `<notes>/timeline/`; earlier items have no history.
+- `swf lesson` records mistakes that slipped through and names possible repeats. For a repeat the agent proposes a check first and a text rule last.
+- `checks.custom` in the config: your own commands in `swf check`, each with the reason it exists. Changing them invalidates the last green check.
+- `swf origin --files <path:from-to>` lists the commit, PR and item behind the given lines. Bug items get a `## Cause` section: what caused it and what should have caught it.
+- Track `full` plans need a `Rollback:` line. `swf stop-check` flags an item in review without one, and `/pr` puts it in the description.
+
 ## 0.8.0 — 2026-12-29
 
 - UI rules for web interfaces (`core/shared/ui-rules.md`, shipped to the `task` and `pr-comments` skills). They cover shape and spacing (radius scale, inner = outer − gap, no pills everywhere, a 4–48 px spacing scale), layout and hierarchy (shared grid, one focal point, secondary text contrast ≥ 4.5:1), color and decoration (no default blue-purple gradients or glow, no nested cards, state never by color alone) and product identity (no invented data). The project's design system and designs take priority.

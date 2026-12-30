@@ -76,6 +76,8 @@
 	.answer.on { display: block; }
 	.answer textarea { width: 100%; min-height: 70px; resize: vertical; }
 	.d-sum { margin-top: 8px; font-size: 13px; color: var(--text); }
+	.d-time { margin: 8px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted, inherit); }
+	.d-time:empty { display: none; }
 	.d-block { margin-top: 8px; font-size: 12.5px; color: var(--you); }
 	.d-block li { margin: 2px 0; }
 	.d-block li.rf, .hint ul.rf { color: var(--text, inherit); }
@@ -165,6 +167,7 @@
 		<h3 id="d-title"></h3>
 		<div class="d-links" id="d-links"></div>
 		<div class="d-sum" id="d-sum"></div>
+		<ul class="d-time" id="d-time"></ul>
 		<ul class="d-block" id="d-block"></ul>
 		<div class="actions" id="d-actions">
 			<button class="btn primary" data-act="copy">Copy the resume command</button>
@@ -220,6 +223,12 @@ function ago(ms) {
 	if (min < 1440) return `${Math.floor(min / 60)} h`
 	return `${Math.floor(min / 1440)} d`
 }
+function dur(ms) {
+	const m = Math.round(ms / 60000)
+	return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`
+}
+const WHO = [['agent', 'agent'], ['you', 'on you'], ['others', 'blocked / PR'], ['silent', 'no activity']]
+const spent = (v) => WHO.filter(([k]) => v?.[k] >= 60000).map(([k, l]) => `${l} ${dur(v[k])}`).join(' · ')
 const taskKey = (t) => `${t.projectKey}::${t.id}`
 
 function chips(t) {
@@ -252,6 +261,7 @@ function card(t) {
 		t.run === 'auto' ? '<span title="/swf-run">auto</span>' : '',
 		t.night ? '<span title="swf night is on it right now">night · now</span>' : '',
 		`<span title="updated">${ago(t.updated)}</span>`,
+		spent(t.time?.total) ? `<span title="Time since the first record: who the item was waiting for. &quot;No activity&quot; = the note was silent for over 30 min">${spent(t.time.total)}</span>` : '',
 		t.tokens.io ? `<span title="input + output + cache writes (Claude Code); in brackets: cache reads, cheap">${tok(t.tokens.io)} tok <span class="cache">(${tok(t.tokens.cache)})</span></span>` : '',
 	].join('')
 	const cont = `/task-continue ${esc(t.id)}`
@@ -369,6 +379,7 @@ async function refreshDrawer() {
 	]
 	$('d-links').innerHTML = links.join('')
 	$('d-sum').textContent = t.summary || ''
+	$('d-time').innerHTML = Object.entries(t.time?.steps || {}).filter(([, v]) => spent(v)).map(([n, v]) => `<li>step ${esc(n)}${STEP_NAMES[n - 1] ? ` — ${esc(STEP_NAMES[n - 1])}` : ''}: ${spent(v)}</li>`).join('')
 	$('d-block').innerHTML = (t.reviewFirst || []).map((b) => `<li class="rf">Check first: ${inline(b)}</li>`).join('') + (t.blockers || []).map((b) => `<li>${inline(b)}</li>`).join('')
 	if (document.activeElement !== $('d-status')) $('d-status').value = t.status
 	if (!t.files.includes(open.file)) open.file = t.files[0]

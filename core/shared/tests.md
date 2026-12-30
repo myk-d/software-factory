@@ -9,4 +9,6 @@ Every work item ends with tests for **its scope**: update the tests the change a
 3. **Run** only the new/changed test files plus those covering the changed code, with quiet output (pipe through `tail -n 30`). Re-run the full output only if a failure is cut off. Don't re-run green tests without a code change.
 4. **Report** tests added/updated, what each covers, results.
 
+**A bug item also names its cause.** Once you know the faulty lines: `node <swf> origin --files <path:from-to>` (the command prefix is in the `/task` skill) lists the commit, PR and item that last changed them. Read that change, then write under the note's `## Cause`: `- Caused by: <PR / item / commit> — <what in it broke this>` (or `unknown — <what you checked>`; the last change of a line isn't always the guilty one) and `- Should have been caught by: <test | check | review | AC> — <why it wasn't>`. Record that gap as a `lesson` (the note protocol says how). Name changes, never people.
+
 Pure markup/CSS with no logic → say "no tests: <reason>". A test that only checks "renders without throwing" doesn't count.

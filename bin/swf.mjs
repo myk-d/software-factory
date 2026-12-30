@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as night from './night.mjs';
+import { readTimeline, durations } from './timeline.mjs';
 import { registerProject, startDashboard, ensureDashboard, parseNote, isMerged, setNoteFields, NOTE_STATUSES as STATUSES, FREEING, buildToday, STATE_DIR } from './dashboard.mjs';
 
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -419,6 +420,9 @@ function fingerprint(dir) {
 // failing exit code, and the trimming is done below anyway.
 const isRunnable = (c) => typeof c === 'string' && c.trim() !== '' && !/<[A-Za-z][^>]*>/.test(c) && !/\(\w[^()|&;]*\s[^()|&;]*\)\s*$/.test(c);
 const bareCommand = (c) => c.replace(/(\s*2>&1)?(\s*\|\s*(tail|head)\b[^|]*)+\s*$/, '').trim();
+// checks.custom: [{ name, run, why }] — a repeated mistake turned into a command that fails when it happens again.
+const customChecks = (cfg) => (Array.isArray(cfg.checks?.custom) ? cfg.checks.custom : []).filter((c) => c?.name && isRunnable(c.run)).map((c) => ({ key: `custom:${kebab(c.name)}`, run: c.run, why: c.why ?? '' }));
+const customHash = (list) => (list.length ? `#${sha(JSON.stringify(list.map((c) => [c.key, c.run]))).slice(0, 8)}` : '');
 // A failure of the setup, not of the code: the next attempt needs an installed dependency or a running service, not a code fix.
 const ENV_PATTERNS = [
 	[/EADDRINUSE|address already in use|port \d+ is (already )?in use/i, 'port in use'],
@@ -450,9 +454,10 @@ function cmdCheck(args) {
 	if (!exists(dir)) die(`folder ${dir} does not exist`);
 	const only = typeof args.only === 'string' ? args.only.split(',').map((x) => x.trim()) : null;
 	// checks.commands.<k> wins; checks.<k> is used only when it is a real command, not a description with placeholders
-	const commandOf = (k) => cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
+	const custom = customChecks(cfg);
+	const commandOf = (k) => custom.find((c) => c.key === k)?.run ?? cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
 	const described = ['format', 'build', 'test'].filter((k) => cfg.checks?.[k] && !commandOf(k));
-	const steps = ['format', 'build', 'test'].filter((k) => commandOf(k) && (!only || only.includes(k)));
+	const steps = ['format', ...custom.map((c) => c.key), 'build', 'test'].filter((k) => commandOf(k) && (!only || only.includes(k) || (k.startsWith('custom:') && only.includes('custom'))));
 	if (!steps.length) {
 		console.log(`no runnable checks — ${described.length ? `checks.${described.join(' / ')} describe what to run (placeholders); run them by hand as the skill says, or add real commands under checks.commands` : 'no checks configured (checks.build / test / format)'} in .swf/config.json`);
 		process.exitCode = 2;
@@ -460,7 +465,7 @@ function cmdCheck(args) {
 	}
 	const report = id ? path.join(notes, `${id}.check.md`) : null;
 	const fp = fingerprint(dir);
-	const key = `${steps.join(',')}@${fp}`;
+	const key = `${steps.join(',')}${customHash(custom)}@${fp}`;
 	if (report && exists(report) && !args.force) {
 		const prev = fs.readFileSync(report, 'utf8');
 		if (prev.includes(`Key: ${key}`) && /^PASS/m.test(prev)) {
@@ -486,6 +491,8 @@ function cmdCheck(args) {
 		// errors first: the lines that name an error, then the tail for context
 		const errs = out.filter((l) => /error|fail|✗|✖|×|assert/i.test(l)).slice(0, 25);
 		lines.push(`FAIL ${k} (${env ? `environment: ${env}, ` : ''}${r.error ? r.error.code ?? r.error.message : `exit ${r.status}`}, ${secs}s) — \`${cmd}\``, '```', ...(errs.length ? [...errs, '…'] : []), ...out.slice(-25), '```');
+		const why = custom.find((c) => c.key === k)?.why;
+		if (why) lines.push(`Why this check exists: ${why}`);
 	}
 	// The same failure again after a code change: another attempt of the same kind won't help.
 	let repeat = 0;
@@ -593,11 +600,13 @@ function cmdTrack(args) {
 // The gate: a note can't go to review while the checks aren't green on the code as it is now.
 function gateState(main, notes, id, cfg) {
 	const commandOf = (k) => cfg.checks?.commands?.[k] ?? (isRunnable(cfg.checks?.[k]) ? cfg.checks[k] : '');
-	if (!['format', 'build', 'test'].some((k) => commandOf(k))) return { ok: true, why: 'no runnable checks' };
+	const custom = customChecks(cfg);
+	if (!custom.length && !['format', 'build', 'test'].some((k) => commandOf(k))) return { ok: true, why: 'no runnable checks' };
 	const report = path.join(notes, `${id}.check.md`);
 	if (!exists(report)) return { ok: false, why: `no check yet — run: swf check ${id}` };
 	const prev = fs.readFileSync(report, 'utf8');
 	if (!/^PASS/m.test(prev)) return { ok: false, why: 'the last check failed' };
+	if (custom.length && !prev.includes(`${customHash(custom)}@`)) return { ok: false, why: 'the custom checks changed after the last green check' };
 	const folder = prev.match(/Folder: (.*)$/m)?.[1]?.trim();
 	const key = prev.match(/^Key: .*@(.*)$/m)?.[1];
 	if (folder && exists(folder) && key && fingerprint(folder) !== key) return { ok: false, why: 'the code changed after the last green check' };
@@ -812,6 +821,7 @@ function stopDoubts(main, notes, id, cfg) {
 		if (wt && git('status', '--porcelain')) doubts.push('in review with uncommitted changes in the worktree');
 	}
 	if (n.run === 'auto' && n.status === 'review' && !/^## Review first/m.test(text)) doubts.push('in review after an autonomous run, but the note has no ## Review first (what to check first: hardest to undo, what ran, what did not)');
+	if (n.track === 'full' && n.status === 'review' && !/^\s*(?:[-*]\s*)?\**Rollback\**:/mi.test(text)) doubts.push('track full in review, but the plan has no "Rollback:" line');
 	if (n.status === 'waiting' && !/WAITING:/i.test(text.split(/^## Next/m)[1] ?? '')) doubts.push('waiting, but Next has no WAITING: question');
 	if (n.status === 'blocked' && !(n.blockers?.length)) doubts.push('blocked, but Open questions / blockers names no one');
 	if (n.status === 'done' && !isMerged(main, n) && !/done without (a )?(pr|merge)/i.test(text)) doubts.push("done, but the branch isn't merged into the base");
@@ -895,6 +905,93 @@ function cmdFeedback(args) {
 }
 const FEEDBACK_SECRET = [/\b(sk|pk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY/, /\b(password|passwd|secret|token)\s*[:=]\s*\S{6,}/i, /AKIA[0-9A-Z]{16}/];
 
+// ---------- time per step ----------
+const dur = (ms) => { const m = Math.round(ms / 6e4); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`; };
+const STEP_LABEL = ['—', 'context', 'plan', 'worktree', 'implement', 'tests', 'verify', 'finish'];
+function cmdTime(args) {
+	const { dir } = notesDir(args);
+	const id = args._[0];
+	const note = id ? findNote(dir, id) : null;
+	if (id && !note) die(`no note for ${id}`);
+	const folder = path.join(dir, 'timeline');
+	const stems = note ? [path.basename(note, '.md')] : exists(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : [];
+	const sum = { total: { agent: 0, you: 0, others: 0, silent: 0 }, steps: {} };
+	let items = 0;
+	for (const s of stems) {
+		const segs = readTimeline(dir, s);
+		if (!segs.length) continue;
+		items++;
+		const d = durations(segs);
+		for (const k in sum.total) sum.total[k] += d.total[k];
+		for (const [st, v] of Object.entries(d.steps)) { sum.steps[st] ??= { agent: 0, you: 0, others: 0, silent: 0 }; for (const k in v) sum.steps[st][k] += v[k]; }
+	}
+	if (!items) return console.log('no time recorded yet — it starts with the next status or step change');
+	const line = (v) => [['agent', 'agent'], ['you', 'waiting on you'], ['others', 'blocked / PR open'], ['silent', 'no activity']].filter(([k]) => v[k] >= 6e4).map(([k, l]) => `${l} ${dur(v[k])}`).join(' · ') || 'under a minute';
+	console.log([`${id ?? `${items} item(s)`}: ${line(sum.total)}`, ...Object.entries(sum.steps).sort((a, b) => a[0] - b[0]).map(([st, v]) => `  ${st} ${STEP_LABEL[st] ?? ''}: ${line(v)}`)].join('\n'));
+}
+
+// ---------- lessons: the same mistake twice becomes a check ----------
+const lessonWords = (t) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.slice(0, 7)));
+function cmdLesson(args) {
+	const { dir } = notesDir(args);
+	const file = path.join(dir, 'lessons.md');
+	const lines = exists(file) ? fs.readFileSync(file, 'utf8').split('\n').filter((l) => /^- L\d+ · /.test(l)) : [];
+	const save = (all) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, `# Lessons\n\nMistakes that reached a review, a correction or a bug. "→" names what prevents a repeat.\n\n${all.join('\n')}\n`); };
+	if (args._[0] === 'close') {
+		const by = args._.slice(2).join(' ').replace(/\s+/g, ' ').trim();
+		const i = lines.findIndex((l) => l.startsWith(`- ${args._[1]} · `));
+		if (i < 0 || !by) die(`usage: ${CLI} lesson close <L-number> "<the check or rule that prevents it>"`);
+		lines[i] = `${lines[i].split(' → ')[0]} → ${by}`;
+		save(lines);
+		return console.log(lines[i].slice(2));
+	}
+	const text = args._.join(' ').replace(/\s+/g, ' ').replaceAll(' → ', ' -> ').trim();
+	if (!text) return console.log(lines.slice(-Number(args.last ?? 30)).join('\n') || 'no lessons yet');
+	if (text.length > 300) die('lesson: one sentence (≤ 300 characters)');
+	if (FEEDBACK_SECRET.some((re) => re.test(text))) die('lesson: looks like it contains a secret — leave it out');
+	const words = lessonWords(text);
+	const seen = lines.filter((l) => {
+		const w = lessonWords(l.split(' → ')[0].split(' · ').slice(3).join(' '));
+		const common = [...w].filter((x) => words.has(x)).length;
+		return common >= 2 && common / Math.min(w.size, words.size) >= 0.5;
+	});
+	const d = new Date(); const z = (n) => String(n).padStart(2, '0');
+	const no = Math.max(0, ...lines.map((l) => Number(l.match(/^- L(\d+)/)[1]))) + 1;
+	save([...lines, `- L${no} · ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} · ${args.item ?? '—'} · ${text}`]);
+	console.log(`noted L${no}`);
+	if (seen.length) console.log(`POSSIBLE REPEAT of:\n${seen.slice(-3).join('\n')}\nSame mistake → propose something that stops it (a check first, a text rule last). An earlier one already has "→"? Then that didn't work: propose a stronger one.`);
+}
+
+// ---------- origin: which change brought these lines ----------
+function cmdOrigin(args) {
+	if (typeof args.files !== 'string') die(`usage: ${CLI} origin --files <path[:from-to],…> [--base <ref>]`);
+	const { main } = notesDir(args);
+	const { cfg } = loadConfig(main);
+	const def = `${cfg.git?.remote ?? 'origin'}/${cfg.git?.base ?? 'main'}`;
+	const ref = args.base ?? (tryGit(main, ['rev-parse', '--verify', '-q', def]) ? def : 'HEAD');
+	if (/^-/.test(ref) || !tryGit(main, ['rev-parse', '--verify', '-q', `${ref}^{commit}`])) die(`base ${ref} not found`);
+	const label = (sha1) => {
+		const [short, date, ...rest] = (tryGit(main, ['log', '-1', '--date=short', '--format=%h%x09%ad%x09%s', sha1]) ?? '').split('\t');
+		const subject = rest.join(' ');
+		// a merge commit may name the PR and the branch when the commit itself doesn't
+		const merge = (tryGit(main, ['log', '--merges', '--ancestry-path', '--reverse', '--format=%s', `${sha1}..${ref}`]) ?? '').split('\n')[0];
+		const own = `${subject} ${/#\d+|Merged PR \d+/.test(subject) ? '' : merge}`;
+		const pr = own.match(/Merged PR (\d+)/)?.[1] ?? own.match(/(?:\(|pull request )#(\d+)/)?.[1];
+		const item = own.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/)?.[0];
+		return `${short} ${date} ${subject}${pr ? ` · PR ${pr}` : ''}${item ? ` · item ${item}` : ''}`;
+	};
+	for (const spec of args.files.split(',').map((x) => x.trim()).filter(Boolean)) {
+		const m = spec.match(/^(.+?)(?::(\d+)(?:-(\d+))?)?$/);
+		const lines = m[2] ? `${m[2]},${m[3] ?? m[2]}` : null;
+		const out = lines
+			? tryGit(main, ['blame', '-w', '-M', '--porcelain', '-L', lines, ref, '--', m[1]])
+			: tryGit(main, ['log', '-n', '5', '--format=%H', ref, '--', m[1]]);
+		const shas = [...new Set((out ?? '').split('\n').map((l) => l.match(/^([0-9a-f]{40})\b/)?.[1]).filter(Boolean))];
+		console.log(`${spec} (${lines ? 'last change of these lines' : 'last 5 changes of the file'}, on ${ref}):`);
+		console.log(shas.length ? shas.slice(0, 8).map((x) => `  ${label(x)}`).join('\n') : '  nothing found — check the path and the line range on that ref');
+	}
+}
+
 // ---------- today ----------
 function cmdToday(args) {
 	const date = typeof args.date === 'string' ? args.date : undefined;
@@ -949,6 +1046,9 @@ try {
 		case 'stop-check': cmdStopCheck(args); break;
 		case 'reconcile': cmdReconcile(args); break;
 		case 'feedback': cmdFeedback(args); break;
+		case 'time': cmdTime(args); break;
+		case 'lesson': cmdLesson(args); break;
+		case 'origin': cmdOrigin(args); break;
 		case 'today': cmdToday(args); break;
 		case 'browser-auth': cmdBrowserAuth(args); break;
 		case 'init': cmdInit(args); break;
@@ -980,6 +1080,9 @@ try {
   today [--date YYYY-MM-DD] [--project dir]  the day's summary for a standup across projects
   rules [<id>] [--files a,b]     the scoped rules covering the item's changed files (or the given ones): one-line requirement each
   stop-check <id>                ok | doubt — does the evidence back the item's status (review, waiting, blocked, done)
+  time [<id>]                    how long items stood on each step: agent working, waiting on you, blocked / PR open, no activity
+  lesson "<mistake>" [--item <id>] | close <L-n> "<check>"   mistakes that slipped through; says when one looks like a repeat
+  origin --files <path[:from-to],…>   which commit, PR and item last changed these lines (what caused a bug)
   reconcile <id>                 before resuming: the note vs git — uncommitted work, commits after the last checkpoint, pushed branch without a PR, stale check
   feedback ["<text>"] [--item id]  note friction with the factory itself (~/.swf/feedback.md); no text → the last notes
   night add <id…> | remove <id…|--all> | status    the queue for the night run and last night's results

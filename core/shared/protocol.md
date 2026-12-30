@@ -34,6 +34,8 @@ Lock: <tool> <YYYY-MM-DD HH:mm> | free
 (hypotheses and approaches tried and dropped, one line each: `- <hypothesis or approach> — rejected: <evidence: what ran, what it showed>`. A `SAME FAILURE` from `check` puts the failed approach here. Read it before trying a fix; never retry a rejected approach without new evidence.)
 ## Open questions / blockers
 (one line each: `- <question or blocker> — waiting on <me | id | service>`; empty section = none. Keep it current: the dashboard shows it.)
+## Cause
+(bugs only: `- Caused by: …`, `- Should have been caught by: …`)
 ## Tests (added / updated, what they cover)
 ## Verification
 ## Review first
@@ -70,7 +72,13 @@ update the other sections only if they changed.
 
 A factory script, skill or instruction made the work materially harder — a command that failed or misled, missing context agents routinely need, an instruction that sent you the wrong way — and you can say how it could be better: `node {{swfBin}} feedback "<what happened, where, the improvement>" --item <id>`. Then carry on; don't mention it unless I ask. At most three per session, one per root cause. Not for the project's own bugs; never secrets, code, personal data or blame.
 
-**Corrections become rules.** I correct the same thing a second time (in this session or as an earlier `ANSWER` / Log line) → propose a one-line rule: a scoped file `.swf/rules/<topic>.md` (frontmatter `description:` + `globs:`) or a line in CLAUDE.md. Show it; save only after my yes.
+**A mistake that slipped through is a lesson.** I corrected you, a reviewer found a Blocker / Major, or a bug reached the base → `node {{swfBin}} lesson "<the class of mistake, one sentence>" --item <id>`. It prints `POSSIBLE REPEAT` and it really is the same mistake → propose what stops it for good, the strongest kind that fits:
+
+1. **a check** — a lint rule, a test, or a command under `checks.custom` in `.swf/config.json` (`{ "name", "run", "why" }`; `check` runs it on every item, from the worktree). It must pass on the base today and fail on the mistake: show me both runs;
+2. **code that makes it hard to write** — a shared helper or type to use instead;
+3. **a text rule** — only when no command can tell: `.swf/rules/<topic>.md` (frontmatter `description:` + `globs:`) or a line in CLAUDE.md.
+
+Show it; add it only after my yes, then `node {{swfBin}} lesson close <L-n> "<what prevents it>"`. In an autonomous run don't add it: put the proposal under Open questions only if it blocks, otherwise under `Review first`.
 
 **What was missing.** Once per item, when it leaves your hands, ask yourself: what would I have needed to see to get this right the first time? A log, a doc, a startup step, a convention → propose it for the map or a rule in one line in your summary; a gap in the factory → `feedback`. Nothing → say nothing.
 

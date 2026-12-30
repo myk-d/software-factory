@@ -53,6 +53,9 @@ Agents without slash commands: ask by name — "run the task skill for ABC-12".
 | `swf rules [<id>] [--files a,b]` | the scoped rules covering the item's changed files, one-line requirement each. Rules are `*.md` / `*.mdc` files with `description`, `globs` and `alwaysApply` in `.swf/rules`, `rules`, `.cursor/rules` or `.claude/rules`. The builder reads them before editing; the code review checks the diff against them |
 | `swf stop-check <id>` | `ok` / `doubt — reasons`: does the evidence back the item's status (review without a green check or commits, waiting without a question, done without a merge, an unattended item in review without `## Review first`). Agents run it before leaving an item; doubts show in the night report |
 | `swf feedback ["text"]` | agents note what made the factory itself hard to use (`~/.swf/feedback.md`); no text → the latest notes |
+| `swf time [<id>]` | how long an item stood on each step and who it was waiting for: agent working, on you, blocked / PR open, no activity. Without an ID: the whole project |
+| `swf lesson "<mistake>" [--item <id>]` / `close <L-n> "<check>"` | mistakes that slipped through (`<notes>/lessons.md`); says when a new one looks like a repeat |
+| `swf origin --files <path:from-to>` | which commit, PR and item last changed these lines: where a bug came from |
 | `swf reconcile <id>` | before resuming: the note vs git — uncommitted work, commits after the last checkpoint, a pushed branch with no PR in the note, commits only on the remote, a stale check. `/task-continue`, `/pr` and night runs call it first |
 | `swf auto <id>` | `ok` / `no — reasons`: may `/swf-run` take the item without you |
 | `swf cost <id>` | tokens the item has used so far |
@@ -78,6 +81,8 @@ Every step writes to the item's progress note, so the work survives a usage limi
 - **`## Rejected`**: approaches that failed, with evidence, so the next session doesn't retry them.
 - **Setup or code:** `swf check` reports `FAIL (environment)` for a port in use, a service that isn't running or missing dependencies. That failure is never a `SAME FAILURE`, and the agent doesn't change code for it.
 - **Premortem** in planning (`swf-premortem` for track `full`) and **refuted review findings** (`swf-refuter` for track `full` or `/task-review --refute`).
+- **`## Cause`** on bugs: the change that caused it and what should have caught it. **`Rollback:`** in the plan for track `full`.
+- **Repeated mistakes become checks:** when a lesson repeats, the agent proposes a lint rule, a test or a `checks.custom` command, and a text rule only as a last resort. Nothing is added without your yes.
 - **`.swf/map/run.md`**: how to start the app and tell it's up, written by `/swf-map`.
 
 ### UI rules

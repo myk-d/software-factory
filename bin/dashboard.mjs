@@ -1,10 +1,11 @@
 // swf dashboard — a local board of software-factory task notes across projects, plus Claude Code token usage.
-// No dependencies. Binds to 127.0.0.1 only; reads local files; writes only to progress notes.
+// No dependencies. Binds to 127.0.0.1 only; reads local files; writes only to progress notes and their timeline.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { observe, durations } from './timeline.mjs';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 
 export const STATE_DIR = process.env.SWF_STATE_DIR || path.join(os.homedir(), '.swf');
@@ -244,6 +245,9 @@ export const NOTE_STATUSES = ['planning', 'in-progress', 'waiting', 'blocked', '
 // Statuses that end the agent's turn on an item: its lock is released with them.
 export const FREEING = ['waiting', 'blocked', 'review', 'done'];
 export function setNoteFields(file, { status, step, lock, pr, fields = {} }) {
+	// time per step: the state before this change (an agent may have edited the note by hand), then the state after it
+	const track = () => { try { observe(path.dirname(file), path.basename(file, '.md'), parseNote(fs.readFileSync(file, 'utf8'))); } catch {} };
+	track();
 	let lines = fs.readFileSync(file, 'utf8').split('\n');
 	const set = (key, value, after) => {
 		const re = new RegExp(`(^|\\s)${key}:\\s*.+?${NEXT_FIELD}`);
@@ -261,6 +265,7 @@ export function setNoteFields(file, { status, step, lock, pr, fields = {} }) {
 	for (const [k, v] of Object.entries(fields)) if (v) set(k, v, 'end');
 	set('Updated', stampNow(), 2);
 	fs.writeFileSync(file, lines.join('\n'));
+	track();
 }
 // The user's answer to a WAITING question, for the next agent: Next gets it, Log gets a line, status stays for the agent to change.
 export function addAnswer(file, text) {
@@ -433,6 +438,8 @@ export function buildState() {
 			const nightNow = nightCurrent(root, n.id);
 			const stale = !nightNow && n.status === 'in-progress' && !(n.step >= 7 && !n.lock) && (n.lock ? lockAge > STALE_LOCK_MIN : (now - n.updated) / 60000 > STALE_LOCK_MIN);
 			const merged = isMerged(root, n);
+			let time = null;
+			try { const segs = observe(p.notes, n.file.slice(0, -3), merged ? { ...n, status: 'done' } : n, now); if (segs.length) time = durations(segs, now); } catch {}
 			const col =
 				n.status === 'done' || merged ? 'done'
 				: n.status === 'review' ? (n.pr || n.links.length ? 'review' : 'ready')
@@ -447,7 +454,7 @@ export function buildState() {
 			// In review without a green check on file: the gate was skipped (an older note, or --force).
 			const checkFile = path.join(p.notes, `${n.id}.check.md`);
 			const gateWarn = !!proj.checks && n.status === 'review' && !merged && !(fs.existsSync(checkFile) && /^PASS/m.test(fs.readFileSync(checkFile, 'utf8').slice(0, 400)));
-			tasks.push({ ...n, merged, gateWarn, project: proj.name, projectKey: root, profile: proj.profile, col, live: nightNow || (!!n.lock && !stale), night: nightNow, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
+			tasks.push({ ...n, time, merged, gateWarn, project: proj.name, projectKey: root, profile: proj.profile, col, live: nightNow || (!!n.lock && !stale), night: nightNow, stale, lockAge, tokens: tok, path: norm(path.join(p.notes, n.file)) });
 		}
 		for (const ev of usage) {
 			const c = norm(ev.cwd);

@@ -85,6 +85,7 @@ Bash rules match the command as the agent writes it, so they stop the usual form
 |---|---|
 | `checks.build` / `.test` / `.format` | commands run by `swf check` (step 6 of `/task`, `/pr`, `/pr-comments`, `/swf-run`). The agent sees only `PASS` or the failing lines; a second run with no code change answers from cache. No `\| tail` needed (it's stripped). A value with `<placeholders>` or a trailing `(prose)` is a description: the script skips it and the agent runs it by hand |
 | `checks.commands.{build,test,format}` | real commands for `swf check` when the fields above are descriptions |
+| `checks.custom[]` | `{ "name", "run", "why" }` — your own commands for `swf check`: a repeated mistake turned into a check. They run in the worktree after format; a non-zero exit fails. Adding or changing one invalidates the last green check |
 | `checks.extra[]` | other rules for step 6, in words |
 | `checks.timeoutMinutes` | per command (20) |
 
